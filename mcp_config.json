@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "pyan-so": {
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/mcp/server.py"
+      ],
+      "env": {
+        "PYANSO_PLUGIN_ROOT": "${PLUGIN_ROOT}",
+        "PYANSO_DATA_DIR": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

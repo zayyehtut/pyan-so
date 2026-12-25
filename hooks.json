@@ -1,0 +1,39 @@
+{
+  "pyan-so-human-lock-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/guard_human_lock.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "pyan-so-post-write-qa": {
+    "PostToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/post_write_qa.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "pyan-so-workspace-context": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/workspace_context.py",
+        "timeout": 5
+      }
+    ]
+  }
+}
