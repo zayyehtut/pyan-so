@@ -101,6 +101,50 @@ class TestPdfEpubRelease(unittest.TestCase):
                 self.assertNotIn("ခန့်မှန်းဖတ်ချိန်", ch)
                 self.assertIn("ပြောင်းလဲနိုင်တာပေါ့", ch)
 
+    def test_inline_diagram_and_bullet_list_in_pdf_and_epub(self) -> None:
+        import base64
+        env = check_environment()
+        if not env["ready_for_mode_b"]:
+            self.skipTest("WeasyPrint or Myanmar fonts unavailable")
+        png_bytes = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        )
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "diag-book"
+            tdir = bdir / "translated"
+            adir = bdir / "assets" / "diagrams"
+            tdir.mkdir(parents=True)
+            adir.mkdir(parents=True)
+            (adir / "fig_01.png").write_bytes(png_bytes)
+
+            (tdir / "ch_01_my.md").write_text(
+                "# အခန်း ၁\n\n"
+                "## ပုံနှင့် စာရင်း\n\n"
+                "![Funnel Diagram](assets/diagrams/fig_01.png)\n\n"
+                "- ပထမအချက်\n"
+                "- ဒုတိယအချက်\n",
+                encoding="utf-8",
+            )
+            cfg_path = bdir / "release_config.yaml"
+            cfg_path.write_text(dumps_yaml({
+                "schema_version": 1,
+                "book": {"title_my": "ပုံပြစာအုပ်", "title_en": "Diagram Book", "genre": "business"},
+                "theme": {"paper": "cream", "accent": "business", "imprint_colophon": True, "page_size": "5.5in 8.5in"},
+                "cover": {"background_image": ""},
+                "parts": [{"slug": "ch_01", "kind": "chapter", "label": "အခန်း (၁)", "theme": "ပုံ", "mode": "essay", "files": ["translated/ch_01_my.md"]}],
+            }), encoding="utf-8")
+            res = bind_release(cfg_path, build_pdf=True, build_epub=True, render_qa=False)
+            self.assertTrue(Path(res["pdf"]["path"]).is_file())
+            epub_path = Path(res["epub"]["output_epub"])
+            validate_epub_archive(epub_path)
+            with zipfile.ZipFile(epub_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("OEBPS/images/diagrams/01_fig_01.png", names)
+                ch_xml = zf.read("OEBPS/ch_01.xhtml").decode("utf-8")
+                self.assertIn('src="images/diagrams/01_fig_01.png"', ch_xml)
+                self.assertNotIn("data-epub-src", ch_xml)
+                self.assertIn("<li>ပထမအချက်</li>", ch_xml)
+
 
 if __name__ == "__main__":
     unittest.main()

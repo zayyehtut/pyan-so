@@ -115,6 +115,10 @@ p.narrator {{ font-style: italic; color: #45403B; border-left: 2px solid #C8BEB4
 p.narrator-mixed {{ font-style: normal; }}
 p.essay {{ margin: 0 0 0.92em 0; }}
 p.signature {{ text-align: right; font-style: italic; font-weight: 700; margin: 1.2em 0 2em 0; color: #4A4640; }}
+figure.diagram {{ text-align: center; margin: 1.1em auto; padding: 0; page-break-inside: avoid; }}
+figure.diagram img {{ max-width: 92%; height: auto; display: inline-block; }}
+ul.md-list {{ margin: 0.4em 0 1em 1.4em; padding: 0; }}
+ul.md-list li {{ margin: 0 0 0.45em 0; }}
 nav ol {{ list-style: none; padding-left: 0; }}
 nav ol ol {{ list-style: none; padding-left: 1.2em; }}
 nav li {{ margin: 0.38em 0; }}
@@ -265,11 +269,51 @@ def build_clean_epub(
     ncx_points: list[str] = []
     play_order = 1
 
+    diagram_registry: dict[str, str] = {}
+    diagram_counter = [0]
+
+    def _rewrite_diagrams(raw_html: str) -> str:
+        def _repl(m: re.Match[str]) -> str:
+            tag_txt = m.group(0)
+            dm = re.search(r'data-epub-src="([^"]+)"', tag_txt)
+            if not dm:
+                return tag_txt
+            abs_path = Path(html.unescape(dm.group(1)))
+            if not abs_path.is_file():
+                return tag_txt
+            key = str(abs_path.resolve())
+            if key not in diagram_registry:
+                diagram_counter[0] += 1
+                ext = abs_path.suffix.lower()
+                if ext not in (".png", ".jpg", ".jpeg", ".gif", ".svg"):
+                    ext = ".jpg"
+                mtype = {
+                    ".png": "image/png",
+                    ".jpg": "image/jpeg",
+                    ".jpeg": "image/jpeg",
+                    ".gif": "image/gif",
+                    ".svg": "image/svg+xml",
+                }[ext]
+                safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", abs_path.stem).strip("_") or f"fig_{diagram_counter[0]}"
+                rel_href = f"images/diagrams/{diagram_counter[0]:02d}_{safe_name}{ext}"
+                diagram_registry[key] = rel_href
+                files_to_write.append((f"OEBPS/{rel_href}", abs_path.read_bytes()))
+                manifest_items.append((f"diag-{diagram_counter[0]:02d}", rel_href, mtype, ""))
+            rel_href = diagram_registry[key]
+            cleaned = re.sub(r'\s*data-epub-src="[^"]*"', "", tag_txt)
+            cleaned = re.sub(r'src="[^"]*"', f'src="{html.escape(rel_href)}"', cleaned)
+            return cleaned
+
+        return re.sub(r"<img\b[^>]*>", _repl, raw_html)
+
     for p in parts:
         fname = f"{re.sub(r'[^A-Za-z0-9_-]+', '_', p.slug)}.xhtml"
         if p.kind in ("front_essay", "intro") and len(p.sections) == 1:
             sec = p.sections[0]
-            body = f'<h1 id="{html.escape(sec.anchor)}" class="major-heading">{html.escape(sec.title)}</h1>\n' + "\n".join(sec.blocks_html)
+            body = _rewrite_diagrams(
+                f'<h1 id="{html.escape(sec.anchor)}" class="major-heading">{html.escape(sec.title)}</h1>\n'
+                + "\n".join(sec.blocks_html)
+            )
             add_xhtml(p.slug, fname, sec.title, body)
             nav_lis.append(f'<li><a href="{fname}">{html.escape(sec.title)}</a></li>')
             ncx_points.append(
@@ -305,7 +349,7 @@ def build_clean_epub(
                     f'<navLabel><text>{html.escape(sec.title)}</text></navLabel><content src="{fname}#{html.escape(sec.anchor)}"/></navPoint>'
                 )
                 play_order += 1
-            add_xhtml(p.slug, fname, head_title, "\n".join(blocks))
+            add_xhtml(p.slug, fname, head_title, _rewrite_diagrams("\n".join(blocks)))
             nav_lis.append(
                 f'<li><a href="{fname}">{html.escape(head_title)}</a>'
                 + (f'<ol>{"".join(sub_nav)}</ol>' if sub_nav else "")

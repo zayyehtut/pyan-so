@@ -99,39 +99,77 @@ def parse_markdown_file(
     *,
     mode: str = "dialogue",
     primary_speakers: set[str] | None = None,
+    base_dir: Path | None = None,
 ) -> tuple[list[str], list[SectionItem]]:
     speakers = primary_speakers or set()
     preamble: list[str] = []
     sections: list[SectionItem] = []
     current_sec: SectionItem | None = None
     lines = path.read_text(encoding="utf-8").splitlines()
+    list_buf: list[str] = []
+
+    def _emit_block(html_blk: str) -> None:
+        if current_sec is None:
+            preamble.append(html_blk)
+        else:
+            current_sec.blocks_html.append(html_blk)
+
+    def _flush_list() -> None:
+        if list_buf:
+            _emit_block('<ul class="md-list">' + "".join(f"<li>{item}</li>" for item in list_buf) + "</ul>")
+            list_buf.clear()
 
     for idx, line in enumerate(lines):
         s = line.strip()
         if not s:
+            _flush_list()
             continue
         if s.startswith("### အခန်းအနှစ်ချုပ်"):
+            _flush_list()
             break
         if idx == 0 and s.startswith("# "):
+            _flush_list()
             continue
         if s.startswith("⏱"):
             continue
         if s.startswith("## "):
+            _flush_list()
             title = s[3:].strip()
             sec_counter[0] += 1
             current_sec = SectionItem(anchor=f"sec-{sec_counter[0]:03d}", title=title)
             sections.append(current_sec)
             continue
         if s.startswith("### "):
+            _flush_list()
             title = s[4:].strip()
-            block = f'<h3 class="sub-heading">{_inline_md_to_html(title)}</h3>'
-        else:
-            block = _format_block(s, mode=mode, primary_speakers=speakers)
-        if current_sec is None:
-            preamble.append(block)
-        else:
-            current_sec.blocks_html.append(block)
+            _emit_block(f'<h3 class="sub-heading">{_inline_md_to_html(title)}</h3>')
+            continue
+        m_img = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", s)
+        if m_img:
+            _flush_list()
+            alt_txt = html.escape(m_img.group(1).strip() or "Diagram")
+            raw_img = m_img.group(2).strip()
+            img_path = Path(raw_img)
+            if not img_path.is_absolute():
+                root = base_dir if base_dir is not None else path.parent
+                cand = root / raw_img
+                img_path = cand if cand.is_file() else (path.parent / raw_img)
+            if img_path.is_file():
+                abs_str = str(img_path.resolve())
+                uri = img_path.resolve().as_uri()
+                _emit_block(
+                    f'<figure class="diagram"><img src="{html.escape(uri)}" '
+                    f'data-epub-src="{html.escape(abs_str)}" alt="{alt_txt}"/></figure>'
+                )
+            continue
+        m_li = re.match(r"^[-*]\s+(.+)$", s)
+        if m_li:
+            list_buf.append(_inline_md_to_html(m_li.group(1).strip()))
+            continue
+        _flush_list()
+        _emit_block(_format_block(s, mode=mode, primary_speakers=speakers))
 
+    _flush_list()
     return preamble, sections
 
 
@@ -156,7 +194,9 @@ def load_parts_from_config(config: dict[str, Any], base_dir: Path) -> list[PartD
                 fp = Path(raw_fp)
                 if not fp.is_absolute():
                     fp = base_dir / fp
-                pre, secs = parse_markdown_file(fp, sec_counter, mode=mode, primary_speakers=primary_speakers)
+                pre, secs = parse_markdown_file(
+                    fp, sec_counter, mode=mode, primary_speakers=primary_speakers, base_dir=base_dir
+                )
                 if pre:
                     pdoc.preamble_html.extend(pre)
                 pdoc.sections.extend(secs)
@@ -601,6 +641,10 @@ def _compose_book_html(
   p.narrator-mixed {{ font-style: normal; }}
   p.essay {{ margin: 0 0 7.2pt 0; }}
   p.signature {{ text-align: right; font-style: italic; font-weight: 700; color: #4A4640; margin: 10pt 0 16pt 0; }}
+  figure.diagram {{ text-align: center; margin: 10pt auto; padding: 0; page-break-inside: avoid; break-inside: avoid; }}
+  figure.diagram img {{ max-width: 86%; max-height: 4.8in; height: auto; display: inline-block; }}
+  ul.md-list {{ margin: 4pt 0 9pt 16pt; padding: 0; }}
+  ul.md-list li {{ margin: 0 0 4.5pt 0; }}
   .afterword-body p.essay {{ margin-bottom: 6pt; line-height: 1.82; }}
 </style></head><body>
 {cover_html}
