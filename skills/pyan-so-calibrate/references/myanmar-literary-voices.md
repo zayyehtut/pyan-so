@@ -45,3 +45,17 @@ Use these 6 structural craft archetypes as editorial compasses when calibrating 
 - **Pronouns & address:** Neutral editorial prose with pro-drop (`Ø`) and `ကျွန်တော်တို့` for inclusive reasoning.
 - **Particle texture:** Clear, authoritative modern prose (`...တယ်`, `...တာဖြစ်တယ်` only where truly emphatic, never repetitive padding).
 - **Key craft cue:** First-mention parenthetical English only for genuine technical concepts (e.g., `အခွင့်အလမ်း ကုန်ကျစရိတ် (Opportunity Cost)`); keep everything else crisp Burmese.
+
+---
+
+## 7. Narrative vs. Dialogue Register & Numeral Policy
+
+Always lock BOTH policies in `voice_bible.md` before translating Chapter 1 (full matrix in [`craft-syntax-and-rhythm.md`](../../pyan-so-translate/references/craft-syntax-and-rhythm.md)):
+
+- **Mode A — Classic Literary Narrative (`သည်/၏`) + Spoken Dialogue:** Modern literary prose outside quotes (`သည် / ၏ / ၍ / သဖြင့်`) paired with 100% living spoken Burmese inside `"..."` (`တယ် / ရဲ့ / ဘူး / လဲ / ဗျာ / ကွ`). Best for fiction, thrillers, memoirs, narrative history.
+- **Mode B — Dignified Spoken-Editorial Non-Fiction (`တယ်/ရဲ့`):** Elevated vocabulary + clean spoken grammar; ban chatty social-media fillers (`နော်`, `ရှင့်`, `ဗျာ`, final `လေ`, `အရမ်းကြီး`) in authorial voice; ration `ပါတယ်` (~3:1 bare `တယ်` vs `ပါတယ်`). Best for business, psychology, essays, coding/technical books, Socratic dialogues.
+- **Mode C — Hybrid / Quoted Voices:** Authorial commentary in `တယ်/ရဲ့`, solemn historical speeches/classic epigraphs/formal letters inside blockquotes in `သည်/၏`.
+- **Numeral Script Lock (Never Mix Mid-Book):**
+  - **Fiction / Memoir / History / Philosophy:** Myanmar digits (`၀–၉`), spelling out small round counts in words (`သုံးကြိမ်`, `နှစ်ယောက်`).
+  - **Coding / Finance / Quant Non-Fiction:** Arabic numerals (`0–9`) for dates, stats, formulas, and tables (`2024`, `4.5%`, `$120M`).
+

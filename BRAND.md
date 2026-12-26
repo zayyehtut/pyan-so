@@ -3,7 +3,7 @@
 > **ကမ္ဘာ့စာအုပ်တွေကို မြန်မာ့အသံနဲ့ ပြန်ဆိုမယ်**  
 > *Retelling the world's books in a Burmese voice.*
 
-This document defines the visual identity for **`ပြန်ဆို (pyan-so)`** `v1.1.0` — a Burmese literary book translation and publishing studio for AI coding agents.
+This document defines the visual identity for **`ပြန်ဆို (pyan-so)`** `v1.2.0` — a Burmese literary book translation and publishing studio for AI coding agents.
 
 ---
 

@@ -20,7 +20,7 @@
 
 ---
 
-**`ပြန်ဆို (pyan-so)`** `v1.1.0` is an open-source, **strictly Burmese-only** book translation and publishing studio for AI coding agents (**Antigravity**, **Claude Code**, **Cursor**, **Codex**, and any `npx skills`-compatible agent). Unlike literal machine-like translation (*ဘာသာပြန်*), **ပြန်ဆို** combines voice-first editorial calibration, anti-Goodhart technical QA, lossless EPUB XHTML splicing, and print-grade Burmese typography.
+**`ပြန်ဆို (pyan-so)`** `v1.2.0` is an open-source, **strictly Burmese-only** book translation and publishing studio for AI coding agents (**Antigravity**, **Claude Code**, **Cursor**, **Codex**, and any `npx skills`-compatible agent). Unlike literal machine-like translation (*ဘာသာပြန်*), **ပြန်ဆို** combines voice-first editorial calibration, a publication-grade Burmese literary craft handbook, anti-Goodhart technical QA, lossless EPUB XHTML splicing, and print-grade Burmese typography.
 
 ---
 
@@ -48,16 +48,17 @@ Full step-by-step instructions and safety rules live in [`INSTALL.md`](INSTALL.m
 
 ---
 
-## Key Features (`v1.1.0`)
+## Key Features (`v1.2.0`)
 
-- **Voice-First Calibration (`pyan-so-calibrate`):** Curated 6-archetype Myanmar literary craft library + mandatory 1-step Calibration Gate (Speaker/Pronoun Matrix + 2 contrasting ~200-word Gold Samples) before locking `voice_bible.md` via `lock-voice-bible`.
-- **Two-Pass Editorial Craft & Atomic State (`pyan-so-translate`):** Resumable `book_state.json` checkpoints with SHA-256 manual-edit detection (`update-unit`, `lock-unit`), sequential runs for short works (`<= 3` sessions), wave-based parallel subagents for full books, typed `glossary.yaml`, and glossary-change impact tracking.
-- **Adversarial Editorial Review (`pyan-so-review`):** Independent critic catching polarity flips, cross-chapter callback drift, omissions, and voice bleed using source-verified micro-edits only.
+- **Burmese Literary Craft Handbook:** Two deep drop-in references (`craft-syntax-and-rhythm.md` & `craft-voice-domain-and-layout.md`) covering 10 Anti-Translationese rules, Narrative vs. Dialogue register splits (`သည်/၏` vs dignified `တယ်/ရဲ့`), ending-monotony cure, zero-anaphora & dynamic pronoun shifts, domain terms, epigraphs/poetry, and 300-page readability.
+- **Voice-First Calibration & Zero-Token Proper-Noun Sweep (`pyan-so-calibrate`):** `inspect` scans all content chapters for recurring proper nouns (`recurring_proper_nouns`, 0 LLM tokens) to lock transliterations in `glossary.json` before parallel waves begin, paired with a mandatory 1-step Calibration Gate (dialogue/quote contrast samples + single numeral script lock).
+- **Two-Pass Editorial Craft, Anti-Summary Guard & Atomic State (`pyan-so-translate`):** Resumable `book_state.json` checkpoints under `./pyan-so/<slug>/` (override via `PYAN_SO_HOME`), SHA-256 manual-edit detection, native stdlib **`glossary.json`** (backwards-compatible with legacy `.yaml`), `V14` deterministic Anti-Summary Guard (`possible_summary` / `paragraph_drop`), and atomic 1-file **`bundle` / `unbundle`** ZIP workspace resume.
+- **Targeted Adversarial Review (`pyan-so-review`):** Cuts redundant 3× token burn by prioritizing QA-flagged units, Chapter 1, Final Chapter, and cross-chapter callback/transliteration drift sweeps using source-verified micro-edits only.
 - **Dual Publishing Modes (`pyan-so-publish`):**
-  - **Mode A — Lossless Original-XHTML EPUB Splice:** Preserves original images, tables, footnotes, SVGs, internal links, and original cover via JSON segment contracts (`[[t:N]]`/`[[void:N]]`), embedded Myanmar fonts, and strict XML/link validation.
-  - **Mode B — Print-Grade Pyan So PDF & Clean EPUB 3:** Warm Cream `#F9F6F0` / Deep Charcoal `#1E1E1E` press palette (Dark Mode `#161618` / `#E5E2DC` in EPUB), genre accents, `Noto Sans Myanmar` Regular body + `Noto Serif Myanmar` Bold headings, rich Markdown (`>`, ordered lists, `---` / `* * *` scene breaks, GFM pipe tables), automatic EPUB inline figure extraction, 2-pass WeasyPrint Myanmar-digit TOC, and `pdftoppm` visual QA.
-- **Original Cover Pass-Through (Zero AI Tokens):** Mode A preserves the original EPUB cover untouched natively. Mode B extracts the original cover with `extract-cover` and embeds it as-is (`cover.image` in `release_config.yaml`), falling back cleanly to a minimal typographic `ပြန်ဆို` framed cover for coverless books (`cover.show_imprint: false`).
-- **Zero-Dependency Core + 14 MCP Tools + Hooks:** 100% Python 3.10+ stdlib across `core/`, `mcp/server.py`, `hooks/`, `cli.py`, and `install.py` — works cleanly even when `pyenv`/venv splits apt/brew-installed `weasyprint` from shell `python3`.
+  - **Mode A — Lossless Original-XHTML EPUB Splice:** Preserves original images, tables, footnotes, SVGs, internal links, and original cover via JSON segment contracts (`[[t:N]]`/`[[void:N]]`), embedded Myanmar fonts, optical Latin scaling (`size-adjust: 88%`), and strict XML/link validation.
+  - **Mode B — Print-Grade Pyan So PDF & Clean EPUB 3:** Warm Cream `#F9F6F0` / Deep Charcoal `#1E1E1E` press palette (Dark Mode `#161618` / `#E5E2DC` in EPUB), genre accents, `Noto Sans Myanmar` Regular body (`line-height: 1.9`) + `Noto Serif Myanmar` Bold headings, inline Latin optical scaling (`0.89em` PDF / `size-adjust: 88%` EPUB), rich Markdown (`>`, ordered lists, `---` / `* * *` scene breaks, GFM pipe tables), auto figure extraction, 2-pass Myanmar-digit TOC, and `pdftoppm` visual QA.
+- **Original Cover Pass-Through (Zero AI Tokens):** Mode A preserves the original EPUB cover untouched natively. Mode B extracts the original cover with `extract-cover` and embeds it as-is, falling back cleanly to a minimal typographic `ပြန်ဆို` framed cover for coverless books.
+- **Zero-Dependency Core + 6 Coarse-Grained MCP Tools + 16 CLI Subcommands:** Lean stdio MCP schema (`pyanso_doctor`, `pyanso_inspect`, `pyanso_state`, `pyanso_extract`, `pyanso_check_burmese`, `pyanso_publish`) slashes agent context bloat while keeping all 16 explicit subcommands in `cli.py`. 100% Python 3.10+ stdlib across `core/`, `mcp/server.py`, `hooks/`, `cli.py`, and `install.py`.
 
 ---
 
@@ -65,14 +66,14 @@ Full step-by-step instructions and safety rules live in [`INSTALL.md`](INSTALL.m
 
 ```text
 pyan-so/
-├── plugin.json            # Native Antigravity plugin manifest (v1.1.0)
+├── plugin.json            # Native Antigravity plugin manifest (v1.2.0)
 ├── hooks.json             # Plugin-root lifecycle hooks (camelCase protojson)
-├── mcp_config.json        # Local stdio MCP server config (14 tools)
+├── mcp_config.json        # Local stdio MCP server config (6 coarse tools)
 ├── .claude-plugin/        # Claude Code plugin & marketplace manifests
 ├── .mcp.json              # Portable MCP server config (Claude Code / Cursor)
 ├── pyproject.toml         # Zero-dependency package & CLI entrypoints
 ├── install.py             # Confirm-first cross-agent installer (--dry-run)
-├── cli.py                 # Standalone CLI mirroring all 14 MCP tools
+├── cli.py                 # Standalone CLI (16 explicit subcommands incl. bundle/unbundle)
 ├── INSTALL.md             # Safe agent installation runbook
 ├── BRAND.md               # Literary Press Serif brand guidelines & palette
 ├── assets/
@@ -80,9 +81,9 @@ pyan-so/
 │   └── brand/             # 12 pure-vector SVGs + favicon.ico + apple-touch-icon
 ├── docs/                  # Zero-build bilingual 1-click installer (GitHub Pages)
 ├── rules/AGENTS.md        # Always-on Burmese invariants (<5 KB)
-├── skills/                # 4 progressive-disclosure skills + 3 references
+├── skills/                # 4 progressive-disclosure skills + 5 references
 ├── core/                  # 100% Python 3.10+ stdlib engine
-├── mcp/server.py          # Stdio JSON-RPC 2.0 MCP server (14 pyanso_* tools)
+├── mcp/server.py          # Stdio JSON-RPC 2.0 MCP server (6 pyanso_* tools)
 ├── hooks/                 # guard_human_lock, post_write_qa, workspace_context
 └── tests/                 # Full unit + E2E test suite
 ```
@@ -94,11 +95,12 @@ pyan-so/
 ```bash
 python3 cli.py doctor --json
 python3 cli.py inspect path/to/book.epub --json
-python3 cli.py init-book books/my-book --title "Book Title" --author "Author Name" --source path/to/book.epub --json
-python3 cli.py plan-work books/my-book --json
-python3 cli.py extract-cover path/to/book.epub books/my-book/assets --json
-python3 cli.py check-burmese books/my-book/translated/session_01_my.md --source books/my-book/packets/session_01_source.md --glossary books/my-book/glossary.yaml --in-place --json
-python3 cli.py bind-release books/my-book/release_config.yaml --qa-pngs --json
+python3 cli.py init-book pyan-so/my-book --title "Book Title" --author "Author Name" --source path/to/book.epub --json
+python3 cli.py plan-work pyan-so/my-book --json
+python3 cli.py extract-cover path/to/book.epub pyan-so/my-book/assets --json
+python3 cli.py check-burmese pyan-so/my-book/translated/session_01_my.md --source pyan-so/my-book/packets/session_01_source.md --glossary pyan-so/my-book/glossary.json --in-place --json
+python3 cli.py bind-release pyan-so/my-book/release_config.yaml --qa-pngs --json
+python3 cli.py bundle pyan-so/my-book --json
 ```
 
 ## Requirements (Optional for Mode B PDF)

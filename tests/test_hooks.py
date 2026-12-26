@@ -122,6 +122,23 @@ class TestHooks(unittest.TestCase):
             })
             self.assertEqual(second, {})
 
+            # Also verify discovery under ./pyan-so/<slug>/
+            ws_root = Path(td) / "proj"
+            nested = ws_root / "pyan-so" / "my-book"
+            init_book_workspace(
+                nested,
+                title_en="Nested Book",
+                units=[{"id": "s01", "title": "Ch 1", "output_file": "translated/s01_my.md"}],
+            )
+            found = self._run_hook("hooks/workspace_context.py", {
+                "hookEventName": "PreInvocation",
+                "invocationNum": 0,
+                "cwd": str(ws_root),
+                "conversationId": "c2",
+                "artifactDirectoryPath": str(art),
+            })
+            self.assertIn("Nested Book", found["injectSteps"][0]["systemMessage"]["systemMessage"])
+
 
 if __name__ == "__main__":
     unittest.main()

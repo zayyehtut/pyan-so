@@ -11,6 +11,7 @@ _PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 if str(_PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_ROOT))
 
+from core.glossary import resolve_glossary_path
 from core.qa import check_file
 from core.state import find_nearest_book_state
 
@@ -65,7 +66,7 @@ def main() -> int:
                         src_path = sp
                     break
 
-        gpath = book_dir / "glossary.yaml"
+        gpath = resolve_glossary_path(book_dir)
         report = check_file(
             tp,
             source_path=src_path,

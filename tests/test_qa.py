@@ -112,6 +112,27 @@ class TestQA(unittest.TestCase):
         self.assertEqual(len(rep2["glossary_warnings"]), 1)
         self.assertEqual(rep2["glossary_warnings"][0]["term"], "trust")
 
+    def test_v14_anti_summary_guard(self) -> None:
+        para = "This is a detailed English paragraph explaining human courage and practical choices across difficult seasons of life. "
+        src_long = "\n\n".join([para * 1 for _ in range(8)])
+        # Short summary fails both char_ratio and paragraph_ratio
+        _, rep_bad = check_burmese_text("ဒီအခန်းက သတ္တိအကြောင်း အကျဉ်းချုပ်ပါ။", source_text=src_long)
+        bad_rules = {hf["rule"] for hf in rep_bad["hard_fails"]}
+        self.assertIn("V14.possible_summary", bad_rules)
+        self.assertIn("V14.paragraph_drop", bad_rules)
+
+        # Splitting paragraphs (my_paras > src_paras) with rich Burmese prose passes cleanly
+        my_para = "လူ့ဘဝမှာ ခက်ခဲတဲ့ အချိန်ကာလတွေကို ရင်ဆိုင်ရတဲ့အခါ သတ္တိနဲ့ လက်တွေ့ကျတဲ့ ရွေးချယ်မှုတွေဟာ အရေးအကြီးဆုံး ဖြစ်ပါတယ်။"
+        my_split = "\n\n".join([my_para for _ in range(10)])
+        _, rep_ok = check_burmese_text(my_split, source_text=src_long)
+        self.assertEqual(rep_ok["status"], "pass")
+        self.assertEqual(rep_ok["anti_summary"]["status"], "ok")
+
+        # Short snippets (< 400 non-ws chars) skip anti-summary check
+        _, rep_short = check_burmese_text("မင်္ဂလာပါ။", source_text="Hello there, friend.")
+        self.assertIsNone(rep_short["anti_summary"])
+        self.assertEqual(rep_short["status"], "pass")
+
 
 if __name__ == "__main__":
     unittest.main()

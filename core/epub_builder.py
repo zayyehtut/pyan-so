@@ -77,10 +77,16 @@ def _build_epub_css(paper_hex: str, accent_hex: str, fonts_present: list[str]) -
         )
     face_css = "\n".join(faces)
     return f"""{face_css}
+@font-face {{
+  font-family: "PyanSoLatin";
+  src: local("Georgia"), local("Liberation Serif"), local("Times New Roman"), local("Helvetica Neue"), local("Arial");
+  unicode-range: U+0030-0039, U+0041-005A, U+0061-007A;
+  size-adjust: 88%;
+}}
 
 body {{
-  font-family: "NotoSansMyanmar", "Noto Sans Myanmar", sans-serif;
-  line-height: 1.85;
+  font-family: "PyanSoLatin", "NotoSansMyanmar", "Noto Sans Myanmar", sans-serif;
+  line-height: 1.88;
   color: #1E1E1E;
   background-color: {paper_hex};
   margin: 0.7em 1em;

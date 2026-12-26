@@ -71,9 +71,15 @@ def build_pyanso_splice_css(genre: str = "default", fonts_embedded: bool = True)
 }
 """
     return f"""{font_faces}
+@font-face {{
+  font-family: "PyanSoLatin";
+  src: local("Georgia"), local("Liberation Serif"), local("Times New Roman"), local("Helvetica Neue"), local("Arial");
+  unicode-range: U+0030-0039, U+0041-005A, U+0061-007A;
+  size-adjust: 88%;
+}}
 html, body {{
-  font-family: "NotoSansMyanmar", "Noto Sans Myanmar", "Padauk", sans-serif !important;
-  line-height: 1.82 !important;
+  font-family: "PyanSoLatin", "NotoSansMyanmar", "Noto Sans Myanmar", "Padauk", sans-serif !important;
+  line-height: 1.85 !important;
   text-align: left !important;
   background-color: #F9F6F0;
   color: #1E1E1E;

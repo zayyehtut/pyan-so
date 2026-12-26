@@ -24,11 +24,19 @@ from core.glossary import glossary_impact, snapshot_glossary_state
 from core.ingest import extract_epub_cover, extract_epub_segments, extract_session_packet, inspect_book
 from core.pdf_binder import bind_release
 from core.qa import check_file
-from core.state import init_book_workspace, lock_voice_bible, plan_work, set_human_lock, update_unit_state
+from core.state import (
+    bundle_workspace,
+    init_book_workspace,
+    lock_voice_bible,
+    plan_work,
+    set_human_lock,
+    unbundle_workspace,
+    update_unit_state,
+)
 
 SERVER_INFO = {
     "name": "pyan-so",
-    "version": "1.1.0",
+    "version": "1.2.0",
 }
 
 TOOLS: list[dict[str, Any]] = [
@@ -39,19 +47,34 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "pyanso_inspect",
-        "description": "Inspect EPUB 2/3 or Markdown/TXT structure, word counts, images, tables, footnotes, dialogue turns, cover detection, and recommended publishing mode.",
+        "description": "Inspect EPUB 2/3 or Markdown/TXT structure, complexity metrics, cover detection, recurring proper nouns across chapters (zero LLM tokens), and recommended publishing mode.",
         "inputSchema": {
             "type": "object",
-            "properties": {"source_path": {"type": "string", "description": "Path to EPUB, Markdown, or TXT source file."}},
+            "properties": {
+                "source_path": {"type": "string", "description": "Path to EPUB, Markdown, or TXT source file."},
+            },
             "required": ["source_path"],
         },
     },
     {
-        "name": "pyanso_init_book",
-        "description": "Initialize a transparent git-friendly book workspace (book_state.json, voice_bible.md, glossary.yaml, release_config.yaml).",
+        "name": "pyanso_state",
+        "description": "Manage book workspace state atomically (book_state.json, glossary.json, SHA-256 locks, and 1-file ZIP bundles). Choose `action`: init | plan | update_unit | lock_unit | lock_voice_bible | glossary_impact | bundle | unbundle.",
         "inputSchema": {
             "type": "object",
             "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "init",
+                        "plan",
+                        "update_unit",
+                        "lock_unit",
+                        "lock_voice_bible",
+                        "glossary_impact",
+                        "bundle",
+                        "unbundle",
+                    ],
+                },
                 "book_dir": {"type": "string"},
                 "title_en": {"type": "string"},
                 "author_en": {"type": "string"},
@@ -60,29 +83,7 @@ TOOLS: list[dict[str, Any]] = [
                 "recommended_mode": {"type": "string", "enum": ["mode_a", "mode_b", "both"]},
                 "genre": {"type": "string"},
                 "units": {"type": "array", "items": {"type": "object"}},
-            },
-            "required": ["book_dir", "title_en"],
-        },
-    },
-    {
-        "name": "pyanso_plan_work",
-        "description": "Show translation progress, detect manual human edits via SHA-256 hashes, and return sequential or parallel-wave plan.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "book_dir": {"type": "string"},
                 "wave_size": {"type": "integer", "minimum": 1, "default": 4},
-            },
-            "required": ["book_dir"],
-        },
-    },
-    {
-        "name": "pyanso_update_unit",
-        "description": "Atomically update a unit entry in book_state.json and auto-recompute source/content SHA-256 hashes.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "book_dir": {"type": "string"},
                 "unit_id": {"type": "string"},
                 "status": {"type": "string"},
                 "title": {"type": "string"},
@@ -90,54 +91,25 @@ TOOLS: list[dict[str, Any]] = [
                 "source_file": {"type": "string"},
                 "output_file": {"type": "string"},
                 "notes": {"type": "string"},
-            },
-            "required": ["book_dir", "unit_id"],
-        },
-    },
-    {
-        "name": "pyanso_lock_unit",
-        "description": "Atomically set or clear human_locked protection on a unit in book_state.json.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "book_dir": {"type": "string"},
-                "unit_id": {"type": "string"},
                 "locked": {"type": "boolean", "default": True},
+                "glossary_path": {"type": "string"},
+                "snapshot": {"type": "boolean", "default": False},
+                "out_zip": {"type": "string"},
+                "zip_path": {"type": "string"},
+                "dest_dir": {"type": "string"},
             },
-            "required": ["book_dir", "unit_id"],
+            "required": ["action"],
         },
     },
     {
-        "name": "pyanso_lock_voice_bible",
-        "description": "Atomically lock or unlock voice_bible_locked in book_state.json after the Calibration Gate.",
+        "name": "pyanso_extract",
+        "description": "Extract book assets or translation inputs from source EPUB/MD/TXT. Choose `action`: cover (extract original cover as-is) | session (Mode B packet + active glossary + figures) | segments (Mode A lossless XHTML DOM JSONs).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "book_dir": {"type": "string"},
-                "locked": {"type": "boolean", "default": True},
-            },
-            "required": ["book_dir"],
-        },
-    },
-    {
-        "name": "pyanso_extract_cover",
-        "description": "Detect and extract the original EPUB cover image to embed as-is in Mode B PDF/EPUB releases.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "source_path": {"type": "string", "description": "Path to source EPUB."},
-                "out_dir": {"type": "string", "description": "Directory to save original_cover.<ext>."},
-            },
-            "required": ["source_path", "out_dir"],
-        },
-    },
-    {
-        "name": "pyanso_extract_session",
-        "description": "Bundle source chapters with locked voice_bible.md and active typed glossary slice into a Mode B session packet (optionally extracting EPUB content diagrams).",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
+                "action": {"type": "string", "enum": ["cover", "session", "segments"]},
                 "source_path": {"type": "string"},
+                "out_dir": {"type": "string"},
                 "chapters": {"type": "array", "items": {"type": "integer"}},
                 "title": {"type": "string"},
                 "voice_bible_path": {"type": "string"},
@@ -145,26 +117,14 @@ TOOLS: list[dict[str, Any]] = [
                 "source_out": {"type": "string"},
                 "packet_out": {"type": "string"},
                 "extract_images_dir": {"type": "string"},
-            },
-            "required": ["source_path"],
-        },
-    },
-    {
-        "name": "pyanso_extract_segments",
-        "description": "Extract lossless XHTML DOM segment JSONs with [[t:N]]/[[void:N]] placeholder manifests for Mode A EPUB splicing.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "source_path": {"type": "string"},
-                "out_dir": {"type": "string"},
                 "spine_indices": {"type": "array", "items": {"type": "integer"}},
             },
-            "required": ["source_path", "out_dir"],
+            "required": ["action", "source_path"],
         },
     },
     {
         "name": "pyanso_check_burmese",
-        "description": "Run objective Burmese technical QA (Unicode NFC, Zawgyi, fixed Zawgyi-zero, stray *, speaker-turn/placeholder parity, typed glossary). Zero numeric score gate.",
+        "description": "Run objective Burmese technical QA (Unicode NFC, Zawgyi, fixed Zawgyi-zero, stray *, speaker-turn/placeholder parity, V14 anti-summary guard, typed glossary). Zero numeric score gate.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -177,24 +137,12 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "pyanso_glossary_impact",
-        "description": "Diff current glossary.yaml against book_state.json snapshot and list affected units needing targeted review (or save new snapshot).",
+        "name": "pyanso_publish",
+        "description": "Compile reader-ready Burmese editions. Choose `action`: splice_epub (Mode A lossless XHTML EPUB splice) | bind_release (Mode B print-grade PDF + Clean Reflowable EPUB 3).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "book_dir": {"type": "string"},
-                "glossary_path": {"type": "string"},
-                "snapshot": {"type": "boolean", "default": False},
-            },
-            "required": ["book_dir"],
-        },
-    },
-    {
-        "name": "pyanso_splice_epub",
-        "description": "Validate placeholder manifests and splice translated segments/*.my.json back into the original EPUB with embedded Myanmar fonts, CSS, and optional recreated cover.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
+                "action": {"type": "string", "enum": ["splice_epub", "bind_release"]},
                 "source_epub": {"type": "string"},
                 "segments_dir": {"type": "string"},
                 "output_epub": {"type": "string"},
@@ -203,22 +151,12 @@ TOOLS: list[dict[str, Any]] = [
                 "genre": {"type": "string"},
                 "embed_fonts": {"type": "boolean", "default": True},
                 "cover_image": {"type": "string"},
-            },
-            "required": ["source_epub", "segments_dir", "output_epub"],
-        },
-    },
-    {
-        "name": "pyanso_bind_release",
-        "description": "Compile Mode B print-grade Pyan So PDF (2-pass Myanmar TOC + adaptive cover composite) and/or Clean Reflowable EPUB 3.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
                 "config_path": {"type": "string"},
                 "build_pdf": {"type": "boolean", "default": True},
                 "build_epub": {"type": "boolean", "default": True},
                 "render_qa": {"type": "boolean", "default": False},
             },
-            "required": ["config_path"],
+            "required": ["action"],
         },
     },
 ]
@@ -229,49 +167,63 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return check_environment()
     if name == "pyanso_inspect":
         return inspect_book(args["source_path"])
-    if name == "pyanso_init_book":
-        return init_book_workspace(
-            args["book_dir"],
-            title_en=args["title_en"],
-            author_en=args.get("author_en", ""),
-            source_path=args.get("source_path", ""),
-            source_format=args.get("source_format", "epub"),
-            recommended_mode=args.get("recommended_mode", "mode_b"),
-            genre=args.get("genre", "default"),
-            units=args.get("units"),
-        )
-    if name == "pyanso_plan_work":
-        return plan_work(args["book_dir"], wave_size=int(args.get("wave_size", 4)))
-    if name == "pyanso_update_unit":
-        fields = {
-            k: args[k]
-            for k in ("status", "title", "mode", "source_file", "output_file", "notes")
-            if k in args and args[k] is not None
-        }
-        return update_unit_state(args["book_dir"], args["unit_id"], **fields)
-    if name == "pyanso_lock_unit":
-        return set_human_lock(args["book_dir"], args["unit_id"], bool(args.get("locked", True)))
-    if name == "pyanso_lock_voice_bible":
-        return lock_voice_bible(args["book_dir"], bool(args.get("locked", True)))
-    if name == "pyanso_extract_cover":
-        return extract_epub_cover(args["source_path"], args["out_dir"])
-    if name == "pyanso_extract_session":
-        return extract_session_packet(
-            args["source_path"],
-            chapters=args.get("chapters"),
-            title=args.get("title", "Session"),
-            voice_bible_path=args.get("voice_bible_path"),
-            glossary_path=args.get("glossary_path"),
-            source_out=args.get("source_out"),
-            packet_out=args.get("packet_out"),
-            extract_images_dir=args.get("extract_images_dir"),
-        )
-    if name == "pyanso_extract_segments":
-        return extract_epub_segments(
-            args["source_path"],
-            args["out_dir"],
-            spine_indices=args.get("spine_indices"),
-        )
+    if name == "pyanso_state":
+        action = args.get("action", "")
+        if action == "init":
+            return init_book_workspace(
+                args["book_dir"],
+                title_en=args["title_en"],
+                author_en=args.get("author_en", ""),
+                source_path=args.get("source_path", ""),
+                source_format=args.get("source_format", "epub"),
+                recommended_mode=args.get("recommended_mode", "mode_b"),
+                genre=args.get("genre", "default"),
+                units=args.get("units"),
+            )
+        if action == "plan":
+            return plan_work(args["book_dir"], wave_size=int(args.get("wave_size", 4)))
+        if action == "update_unit":
+            fields = {
+                k: args[k]
+                for k in ("status", "title", "mode", "source_file", "output_file", "notes")
+                if k in args and args[k] is not None
+            }
+            return update_unit_state(args["book_dir"], args["unit_id"], **fields)
+        if action == "lock_unit":
+            return set_human_lock(args["book_dir"], args["unit_id"], bool(args.get("locked", True)))
+        if action == "lock_voice_bible":
+            return lock_voice_bible(args["book_dir"], bool(args.get("locked", True)))
+        if action == "glossary_impact":
+            if args.get("snapshot"):
+                return snapshot_glossary_state(args["book_dir"], args.get("glossary_path"))
+            return glossary_impact(args["book_dir"], args.get("glossary_path"))
+        if action == "bundle":
+            return bundle_workspace(args["book_dir"], out_zip=args.get("out_zip"))
+        if action == "unbundle":
+            return unbundle_workspace(args["zip_path"], dest_dir=args.get("dest_dir"))
+        raise ValueError(f"Unknown pyanso_state action: {action!r}")
+    if name == "pyanso_extract":
+        action = args.get("action", "")
+        if action == "cover":
+            return extract_epub_cover(args["source_path"], args["out_dir"])
+        if action == "session":
+            return extract_session_packet(
+                args["source_path"],
+                chapters=args.get("chapters"),
+                title=args.get("title", "Session"),
+                voice_bible_path=args.get("voice_bible_path"),
+                glossary_path=args.get("glossary_path"),
+                source_out=args.get("source_out"),
+                packet_out=args.get("packet_out"),
+                extract_images_dir=args.get("extract_images_dir"),
+            )
+        if action == "segments":
+            return extract_epub_segments(
+                args["source_path"],
+                args["out_dir"],
+                spine_indices=args.get("spine_indices"),
+            )
+        raise ValueError(f"Unknown pyanso_extract action: {action!r}")
     if name == "pyanso_check_burmese":
         return check_file(
             args["target_path"],
@@ -279,28 +231,27 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             glossary_path=args.get("glossary_path"),
             in_place=bool(args.get("in_place", False)),
         )
-    if name == "pyanso_glossary_impact":
-        if args.get("snapshot"):
-            return snapshot_glossary_state(args["book_dir"], args.get("glossary_path"))
-        return glossary_impact(args["book_dir"], args.get("glossary_path"))
-    if name == "pyanso_splice_epub":
-        return splice_epub(
-            args["source_epub"],
-            args["segments_dir"],
-            args["output_epub"],
-            title_my=args.get("title_my"),
-            toc_translations=args.get("toc_translations"),
-            genre=args.get("genre", "default"),
-            embed_fonts=bool(args.get("embed_fonts", True)),
-            cover_image=args.get("cover_image"),
-        )
-    if name == "pyanso_bind_release":
-        return bind_release(
-            args["config_path"],
-            build_pdf=bool(args.get("build_pdf", True)),
-            build_epub=bool(args.get("build_epub", True)),
-            render_qa=bool(args.get("render_qa", False)),
-        )
+    if name == "pyanso_publish":
+        action = args.get("action", "")
+        if action == "splice_epub":
+            return splice_epub(
+                args["source_epub"],
+                args["segments_dir"],
+                args["output_epub"],
+                title_my=args.get("title_my"),
+                toc_translations=args.get("toc_translations"),
+                genre=args.get("genre", "default"),
+                embed_fonts=bool(args.get("embed_fonts", True)),
+                cover_image=args.get("cover_image"),
+            )
+        if action == "bind_release":
+            return bind_release(
+                args["config_path"],
+                build_pdf=bool(args.get("build_pdf", True)),
+                build_epub=bool(args.get("build_epub", True)),
+                render_qa=bool(args.get("render_qa", False)),
+            )
+        raise ValueError(f"Unknown pyanso_publish action: {action!r}")
     raise ValueError(f"Unknown tool: {name}")
 
 

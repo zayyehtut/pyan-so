@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -18,11 +19,16 @@ def _find_active_book_dir(cwd: str) -> Path | None:
     root = Path(cwd)
     if (root / STATE_FILENAME).is_file():
         return root
-    books_dir = root / "books"
-    if books_dir.is_dir():
-        cands = sorted(books_dir.glob(f"*/{STATE_FILENAME}"), key=lambda p: p.stat().st_mtime, reverse=True)
-        if cands:
-            return cands[0].parent
+    candidates: list[Path] = []
+    env_home = os.environ.get("PYAN_SO_HOME", "").strip()
+    if env_home:
+        candidates.append(Path(env_home).expanduser())
+    candidates.extend([root / "pyan-so", root / "books"])
+    for search_dir in candidates:
+        if search_dir.is_dir():
+            cands = sorted(search_dir.glob(f"*/{STATE_FILENAME}"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if cands:
+                return cands[0].parent
     return None
 
 

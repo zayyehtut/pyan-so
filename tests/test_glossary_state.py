@@ -87,7 +87,7 @@ class TestYamlStateGlossary(unittest.TestCase):
             s02_entry = next(u for u in load_state(bdir)["units"] if u["id"] == "s02")
             self.assertTrue(s02_entry["source_sha256"])
 
-    def test_glossary_slice_and_impact(self) -> None:
+    def test_glossary_json_and_legacy_yaml_impact(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             bdir = Path(td) / "gbook"
             init_book_workspace(
@@ -100,23 +100,79 @@ class TestYamlStateGlossary(unittest.TestCase):
             )
             (bdir / "packets" / "s01.md").write_text("This covers teleology carefully.", encoding="utf-8")
             (bdir / "packets" / "s02.md").write_text("Unrelated chapter about cooking.", encoding="utf-8")
-            gp = bdir / "glossary.yaml"
+            gp = bdir / "glossary.json"
+            self.assertTrue(gp.is_file())
+            self.assertFalse((bdir / "glossary.yaml").exists())
             save_glossary(gp, [
-                {"term": "teleology", "burmese": "ရည်ရွယ်ချက်ဝါဒ", "type": "exact"},
+                {"term": "teleology", "burmese": "ရည်ရွယ်ချက်: “ဝါဒ”", "type": "exact", "note": "colon & quotes safe"},
                 {"term": "flour", "burmese": "ဂျုံမှုန့်", "type": "exact"},
             ])
-            snapshot_glossary_state(bdir, gp)
+            snapshot_glossary_state(bdir)
             # Change teleology only
             save_glossary(gp, [
                 {"term": "teleology", "burmese": "ဦးတည်ချက်ဝါဒ", "type": "exact"},
                 {"term": "flour", "burmese": "ဂျုံမှုန့်", "type": "exact"},
             ])
-            imp = glossary_impact(bdir, gp)
+            imp = glossary_impact(bdir)
             self.assertEqual(len(imp["changed_terms"]), 1)
             self.assertEqual([u["unit_id"] for u in imp["affected_units"]], ["s01"])
 
             loaded = load_glossary(gp)
             self.assertEqual(len(slice_active_glossary(loaded, "Add flour here")), 1)
+
+            # Backwards compatibility: legacy glossary.yaml still resolves when glossary.json absent
+            legacy_dir = Path(td) / "legacy-book"
+            legacy_dir.mkdir()
+            legacy_yaml = legacy_dir / "glossary.yaml"
+            save_glossary(legacy_yaml, [{"term": "karma", "burmese": "ကံ", "type": "exact"}])
+            from core.glossary import resolve_glossary_path
+            self.assertEqual(resolve_glossary_path(legacy_dir), legacy_yaml)
+            self.assertEqual(load_glossary(legacy_yaml)[0]["burmese"], "ကံ")
+
+    def test_bundle_unbundle_zip_slip_and_home_env(self) -> None:
+        import os
+        import zipfile
+        from core.state import bundle_workspace, default_books_root, unbundle_workspace
+
+        orig_home = os.environ.get("PYAN_SO_HOME")
+        try:
+            os.environ["PYAN_SO_HOME"] = "/tmp/custom-pyanso-home"
+            self.assertEqual(default_books_root(), Path("/tmp/custom-pyanso-home"))
+        finally:
+            if orig_home is None:
+                os.environ.pop("PYAN_SO_HOME", None)
+            else:
+                os.environ["PYAN_SO_HOME"] = orig_home
+
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "pack-book"
+            init_book_workspace(bdir, title_en="Pack Test")
+            (bdir / "translated" / "s01_my.md").write_text("မင်္ဂလာပါ။\n", encoding="utf-8")
+            (bdir / "release" / "_pyanso_book.html").write_text("<html>transient</html>", encoding="utf-8")
+            qa_dir = bdir / "release" / "qa_pages"
+            qa_dir.mkdir(parents=True)
+            (qa_dir / "page_001.png").write_bytes(b"png")
+
+            bun = bundle_workspace(bdir)
+            zpath = Path(bun["bundle_path"])
+            self.assertTrue(zpath.is_file())
+            with zipfile.ZipFile(zpath, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("pack-book/book_state.json", names)
+                self.assertIn("pack-book/glossary.json", names)
+                self.assertNotIn("pack-book/release/_pyanso_book.html", names)
+                self.assertNotIn("pack-book/release/qa_pages/page_001.png", names)
+
+            dest = Path(td) / "out-root"
+            unb = unbundle_workspace(zpath, dest_dir=dest)
+            self.assertTrue(unb["has_state"])
+            self.assertTrue((Path(unb["book_dir"]) / "translated" / "s01_my.md").is_file())
+
+            evil_zip = Path(td) / "evil.zip"
+            with zipfile.ZipFile(evil_zip, "w") as zf:
+                zf.writestr("../escape.txt", "pwned")
+            with self.assertRaises(ValueError):
+                unbundle_workspace(evil_zip, dest_dir=dest)
 
     def test_doctor_returns_valid_shape(self) -> None:
         info = check_environment()

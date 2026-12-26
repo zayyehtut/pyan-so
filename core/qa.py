@@ -192,6 +192,68 @@ def _count_burmese_terms(burmese_text: str, entry: dict[str, Any]) -> bool:
     return any(v in burmese_text for v in variants)
 
 
+def _strip_non_prose_for_summary_check(text: str) -> tuple[int, int]:
+    """Return (non_ws_char_count, prose_paragraph_count) excluding headings, code, and metadata."""
+    in_fence = False
+    prose_chars = 0
+    paragraphs = 0
+    in_para = False
+
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("```"):
+            in_fence = not in_fence
+            in_para = False
+            continue
+        if in_fence:
+            continue
+        if s.startswith("### အခန်းအနှစ်ချုပ်"):
+            break
+        if not s:
+            in_para = False
+            continue
+        if (
+            s.startswith(("#", "⏱", "<!--"))
+            or re.fullmatch(r"(?:-{3,}|\*{3,}|\*(?:\s+\*){2,})", s)
+            or re.fullmatch(r"!\[[^\]]*\]\([^)]+\)", s)
+        ):
+            in_para = False
+            continue
+        prose_chars += len(re.sub(r"\s+", "", s))
+        if not in_para:
+            paragraphs += 1
+            in_para = True
+
+    return prose_chars, paragraphs
+
+
+def evaluate_anti_summary(source_text: str, burmese_text: str) -> dict[str, Any] | None:
+    """Detect silent late-chapter AI summarization via char-length and paragraph parity."""
+    if not source_text:
+        return None
+    src_chars, src_paras = _strip_non_prose_for_summary_check(source_text)
+    if src_chars < 400:
+        return None
+    my_chars, my_paras = _strip_non_prose_for_summary_check(burmese_text)
+    char_ratio = round(my_chars / src_chars, 3)
+    para_ratio = round(my_paras / src_paras, 3) if src_paras > 0 else 1.0
+
+    char_fail = char_ratio < 0.62
+    para_fail = (src_paras >= 6) and (para_ratio < 0.70)
+    para_warn = (src_paras >= 6) and (0.70 <= para_ratio < 0.85)
+    status = "fail" if (char_fail or para_fail) else ("warn" if para_warn else "ok")
+
+    return {
+        "source_chars": src_chars,
+        "burmese_chars": my_chars,
+        "char_ratio": char_ratio,
+        "source_paragraphs": src_paras,
+        "burmese_paragraphs": my_paras,
+        "paragraph_ratio": para_ratio,
+        "status": status,
+    }
+
+
 def check_burmese_text(
     text: str,
     *,
@@ -294,6 +356,22 @@ def check_burmese_text(
                         "severity": "warn" if gtype == "domain_context" else "review",
                     })
 
+    # Deterministic V14 Anti-Summary Guard (catches silent late-chapter condensation)
+    anti_summary = evaluate_anti_summary(source_text, out_text) if source_text else None
+    if anti_summary:
+        if anti_summary["char_ratio"] < 0.62:
+            hard_fails.append({
+                "rule": "V14.possible_summary",
+                "line": 1,
+                "excerpt": f"burmese/source char_ratio={anti_summary['char_ratio']:.2f} (<0.62); possible silent summarization",
+            })
+        if anti_summary["source_paragraphs"] >= 6 and anti_summary["paragraph_ratio"] < 0.70:
+            hard_fails.append({
+                "rule": "V14.paragraph_drop",
+                "line": 1,
+                "excerpt": f"paragraphs {anti_summary['burmese_paragraphs']}/{anti_summary['source_paragraphs']} (ratio={anti_summary['paragraph_ratio']:.2f} <0.70)",
+            })
+
     # Informational telemetry ONLY (zero blocking score!)
     telemetry = {
         "hmu_count": len(HMU_WORD_RE.findall(out_text)),
@@ -309,6 +387,7 @@ def check_burmese_text(
         "hard_fails": hard_fails,
         "fixes": all_fixes,
         "turn_parity": turn_parity,
+        "anti_summary": anti_summary,
         "glossary_warnings": glossary_warnings,
         "telemetry": telemetry,
     }
@@ -382,10 +461,18 @@ def check_segment_json(
             "excerpt": f"Missing {len(missing_ids)} segments: {', '.join(missing_ids[:5])}",
         })
 
+    full_src = "\n".join(joined_src)
+    full_my = "\n".join(joined_my)
+    anti_summary = evaluate_anti_summary(full_src, full_my) if full_src else None
+    if anti_summary and anti_summary["char_ratio"] < 0.62:
+        hard_fails.append({
+            "rule": "V14.possible_summary",
+            "segment": "document",
+            "excerpt": f"burmese/source char_ratio={anti_summary['char_ratio']:.2f} (<0.62); possible silent summarization",
+        })
+
     glossary_warnings: list[dict[str, Any]] = []
     if glossary_entries:
-        full_src = "\n".join(joined_src)
-        full_my = "\n".join(joined_my)
         active = slice_active_glossary(glossary_entries, full_src) if full_src else glossary_entries
         for entry in active:
             gtype = entry.get("type", "exact")
@@ -396,13 +483,13 @@ def check_segment_json(
                     "expected": entry["burmese"],
                 })
 
-    full_my = "\n".join(joined_my)
     return {
         "file": str(tpath),
         "status": "pass" if not hard_fails else "fail",
         "hard_fails": hard_fails,
         "fixes": all_fixes,
         "turn_parity": None,
+        "anti_summary": anti_summary,
         "glossary_warnings": glossary_warnings,
         "telemetry": {
             "hmu_count": len(HMU_WORD_RE.findall(full_my)),

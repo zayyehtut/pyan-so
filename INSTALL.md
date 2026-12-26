@@ -15,8 +15,8 @@ This guide is designed to be read by both humans and AI coding agents (Antigravi
   - `skills/` (4 progressive-disclosure skills: `pyan-so-calibrate`, `pyan-so-translate`, `pyan-so-review`, `pyan-so-publish`)
   - `core/` (pure-stdlib EPUB/PDF/QA/state/glossary/cover engine)
   - `hooks/` (`guard_human_lock.py`, `post_write_qa.py`, `workspace_context.py`)
-  - `mcp/server.py` (14-tool local stdio JSON-RPC 2.0 MCP server)
-  - `cli.py` (standalone CLI mirroring every MCP tool)
+  - `mcp/server.py` (6-tool coarse-grained local stdio JSON-RPC 2.0 MCP server)
+  - `cli.py` (standalone CLI with 16 explicit subcommands including `bundle`/`unbundle`)
 - **Optional Mode B System Packages (never installed automatically):** `weasyprint`, `poppler-utils` (`pdftoppm`), `fonts-noto-core`, `fonts-sil-padauk`, and optionally `pillow`.
 
 ---
@@ -90,5 +90,5 @@ pyan-so doctor --json
 Installation is complete when:
 1. `pyan-so doctor --json` (or `python3 <installed_dir>/cli.py doctor --json`) exits `0` with `"ready_for_mode_a": true`.
 2. All 4 skills appear in your agent's skill list: `pyan-so-calibrate`, `pyan-so-translate`, `pyan-so-review`, `pyan-so-publish`.
-3. If using MCP, `tools/list` exposes all 14 `pyanso_*` tools (`pyanso_doctor` through `pyanso_bind_release`).
+3. If using MCP, `tools/list` exposes all 6 coarse-grained `pyanso_*` tools (`pyanso_doctor`, `pyanso_inspect`, `pyanso_state`, `pyanso_extract`, `pyanso_check_burmese`, `pyanso_publish`).
 4. Report to the user whether Mode B (`weasyprint` + Myanmar fonts + `poppler-utils`) is ready, and offer the install commands if missing.

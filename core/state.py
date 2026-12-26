@@ -8,7 +8,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import tempfile
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,14 @@ from core.yaml_io import dumps_yaml
 STATE_FILENAME = "book_state.json"
 SCHEMA_VERSION = 1
 DONE_STATUSES = {"polished", "reviewed", "locked"}
+
+
+def default_books_root() -> Path:
+    """Return configured workspace root (`PYAN_SO_HOME`) or default `./pyan-so`."""
+    env_home = os.environ.get("PYAN_SO_HOME", "").strip()
+    if env_home:
+        return Path(env_home).expanduser()
+    return Path("pyan-so")
 
 
 def _now_iso() -> str:
@@ -95,16 +105,22 @@ def _default_voice_bible(title_en: str, author_en: str) -> str:
 - Archetype: *(Choose from `skills/pyan-so-calibrate/references/myanmar-literary-voices.md`)*
 - Core Reading Experience: Smooth, natural Burmese that feels originally written for Myanmar readers.
 
-## 2. Voice & Pronoun Matrix
+## 2. Narrative vs. Dialogue Register & Numeral Policy
+- Narrative Register: *(Mode A `သည်/၏` literary narrative + spoken dialogue | Mode B dignified `တယ်/ရဲ့` editorial | Mode C hybrid quoted `သည်/၏`)*
+- Dialogue Register (`"..."`): Living spoken Burmese (never stiff `သည်/၏` inside spoken quotes).
+- Numeral Script Policy: *(Lock ONE: Myanmar digits `၀–၉` for fiction/memoir/history | Arabic digits `0–9` for coding/finance/quant — never mix mid-book)*
+
+## 3. Voice & Pronoun Matrix
 | Layer / Speaker | Burmese Register | Self Pronoun | Address Pronoun | Tone Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | Narrator | Modern Literary / Essay | — | Ø / ကိုယ် | Clear, warm, unhurried |
 
-## 3. Terminology Policy
+## 4. Terminology Policy (`glossary.json`)
+- Keep code/CLI/acronyms pure English (`API`, `JSON`, `GDP`).
 - Parenthesize English terms only on first mention of genuine domain concepts.
 - Never distort natural Burmese nouns (`သက်ရောက်မှု`, `ဆက်ဆံရေး`, `ယုံကြည်မှု`) to avoid suffix counts.
 
-## 4. Gold Calibration Samples (~200 words each)
+## 5. Gold Calibration Samples (~200 words each, include dialogue or quote)
 ### Sample A (Pending User Choice)
 *(Insert Sample A here)*
 
@@ -115,7 +131,7 @@ def _default_voice_bible(title_en: str, author_en: str) -> str:
 
 def _default_glossary() -> dict[str, Any]:
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "entries": [
             {
                 "term": "Example Concept",
@@ -183,9 +199,10 @@ def init_book_workspace(
     if not vb.exists():
         vb.write_text(_default_voice_bible(title_en, author_en), encoding="utf-8")
 
-    gl = bdir / "glossary.yaml"
-    if not gl.exists():
-        gl.write_text(dumps_yaml(_default_glossary()), encoding="utf-8")
+    gl = bdir / "glossary.json"
+    legacy_gl = bdir / "glossary.yaml"
+    if not gl.exists() and not legacy_gl.exists():
+        gl.write_text(json.dumps(_default_glossary(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     rc = bdir / "release_config.yaml"
     if not rc.exists():
@@ -379,3 +396,94 @@ def plan_work(book_dir: str | Path, *, wave_size: int = 4) -> dict[str, Any]:
         "waves": waves,
         "next_wave": waves[0] if waves else [],
     }
+
+
+def _should_skip_bundle_entry(rel_parts: tuple[str, ...]) -> bool:
+    if "__pycache__" in rel_parts or ".DS_Store" in rel_parts:
+        return True
+    if len(rel_parts) >= 2 and rel_parts[0] == "release":
+        if rel_parts[1] in ("_pyanso_book.html", "qa_pages"):
+            return True
+    return False
+
+
+def bundle_workspace(book_dir: str | Path, out_zip: str | Path | None = None) -> dict[str, Any]:
+    """Archive a self-contained book workspace into a single atomic ZIP bundle."""
+    bdir = Path(book_dir).resolve()
+    if not bdir.is_dir():
+        raise FileNotFoundError(f"Book workspace directory not found: {bdir}")
+    dest = Path(out_zip).resolve() if out_zip else (bdir.parent / f"{bdir.name}_workspace.zip")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    count = 0
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(bdir.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(bdir)
+            if _should_skip_bundle_entry(rel.parts):
+                continue
+            if path.resolve() == dest:
+                continue
+            arcname = f"{bdir.name}/{rel.as_posix()}"
+            zf.write(path, arcname=arcname)
+            count += 1
+
+    return {
+        "book_dir": str(bdir),
+        "bundle_path": str(dest),
+        "file_count": count,
+        "bytes": dest.stat().st_size,
+        "sha256": sha256_file(dest),
+    }
+
+
+def unbundle_workspace(zip_path: str | Path, dest_dir: str | Path | None = None) -> dict[str, Any]:
+    """Safely extract a workspace ZIP bundle (strict Zip Slip protection)."""
+    zp = Path(zip_path).resolve()
+    if not zp.is_file():
+        raise FileNotFoundError(f"Bundle archive not found: {zp}")
+    dest_root = (Path(dest_dir) if dest_dir else default_books_root()).resolve()
+    dest_root.mkdir(parents=True, exist_ok=True)
+
+    count = 0
+    top_dirs: set[str] = set()
+    state_parents: list[Path] = []
+    with zipfile.ZipFile(zp, "r") as zf:
+        for info in zf.infolist():
+            member_name = info.filename
+            if member_name.startswith(("/", "\\")):
+                raise ValueError(f"Unsafe absolute path in bundle archive: {member_name}")
+            parts = Path(member_name).parts
+            if ".." in parts:
+                raise ValueError(f"Unsafe path traversal in bundle archive: {member_name}")
+            target = (dest_root / member_name).resolve()
+            if not target.is_relative_to(dest_root):
+                raise ValueError(f"Bundle member escapes destination directory: {member_name}")
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info, "r") as src, target.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            count += 1
+            if parts:
+                top_dirs.add(parts[0])
+            if target.name == STATE_FILENAME:
+                state_parents.append(target.parent)
+
+    if state_parents:
+        book_dir = sorted(state_parents, key=lambda p: len(p.parts))[0]
+    elif len(top_dirs) == 1:
+        book_dir = dest_root / next(iter(top_dirs))
+    else:
+        book_dir = dest_root
+
+    return {
+        "bundle_path": str(zp),
+        "dest_dir": str(dest_root),
+        "book_dir": str(book_dir),
+        "file_count": count,
+        "has_state": (book_dir / STATE_FILENAME).is_file(),
+    }
+

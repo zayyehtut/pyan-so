@@ -237,6 +237,90 @@ class TestPdfEpubRelease(unittest.TestCase):
                 self.assertIn("<td>သတ္တိ</td>", ch_xml)
                 self.assertIn('images/diagrams/', ch_xml)
 
+    def test_proper_noun_sweep_afterword_preamble_and_latin_scaling(self) -> None:
+        from core.ingest import inspect_book
+
+        env = check_environment()
+        if not env["ready_for_mode_b"]:
+            self.skipTest("WeasyPrint or Myanmar fonts unavailable")
+
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "v12-book"
+            tdir = bdir / "translated"
+            tdir.mkdir(parents=True)
+
+            # Multi-chapter EPUB for proper-noun sweep
+            ep_path = Path(td) / "pn.epub"
+            opf = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="u">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="u">urn:uuid:pn1</dc:identifier><dc:title>PN Book</dc:title><dc:language>en</dc:language></metadata>
+  <manifest>
+    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="ch1"/><itemref idref="ch2"/></spine>
+</package>"""
+            ch1 = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter One</title></head>
+<body><h1>Chapter One</h1><p>In Rangoon we spoke with Daniel Kahneman about Prospect Theory every morning.</p></body></html>"""
+            ch2 = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter Two</title></head>
+<body><h1>Chapter Two</h1><p>Years later Daniel Kahneman revisited Rangoon and revised Prospect Theory.</p></body></html>"""
+            container = """<?xml version="1.0" encoding="utf-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>"""
+            with zipfile.ZipFile(ep_path, "w") as zf:
+                zf.writestr(zipfile.ZipInfo("mimetype"), b"application/epub+zip", compress_type=zipfile.ZIP_STORED)
+                zf.writestr("META-INF/container.xml", container)
+                zf.writestr("OEBPS/content.opf", opf)
+                zf.writestr("OEBPS/ch1.xhtml", ch1)
+                zf.writestr("OEBPS/ch2.xhtml", ch2)
+
+            info = inspect_book(ep_path)
+            found_terms = {x["term"] for x in info["recurring_proper_nouns"]}
+            self.assertIn("Daniel Kahneman", found_terms)
+            self.assertIn("Rangoon", found_terms)
+
+            # Afterword with leading `# Title` (NO `##`) + mixed inline Latin
+            (tdir / "afterword_my.md").write_text(
+                "# နောက်ဆက်တွဲ လမ်းညွှန်\n\n"
+                "ဒီစာအုပ်ထဲမှာ Marketing Strategy နဲ့ Positioning အယူအဆတွေကို ရှင်းပြထားပါတယ်။\n\n"
+                "- ပထမအချက်: Prospect Theory\n"
+                "- ဒုတိယအချက်: Compound Interest\n",
+                encoding="utf-8",
+            )
+            cfg_path = bdir / "release_config.yaml"
+            cfg_path.write_text(dumps_yaml({
+                "schema_version": 1,
+                "book": {"title_my": "စာအုပ်အသစ်", "title_en": "V12 Test", "genre": "business"},
+                "theme": {"paper": "cream", "accent": "business", "page_size": "5.5in 8.5in"},
+                "cover": {"image": ""},
+                "parts": [{"slug": "afterword", "kind": "afterword", "label": "နောက်ဆက်တွဲ", "mode": "essay", "files": ["translated/afterword_my.md"]}],
+            }), encoding="utf-8")
+
+            res = bind_release(cfg_path, build_pdf=True, build_epub=True, render_qa=False)
+            self.assertTrue(Path(res["pdf"]["path"]).is_file())
+            from core.pdf_binder import _compose_book_html, load_parts_from_config
+            from core.yaml_io import loads_yaml
+            cfg_loaded = loads_yaml(cfg_path.read_text(encoding="utf-8"))
+            pdf_html = _compose_book_html(load_parts_from_config(cfg_loaded, bdir), cfg_loaded, {}, None)
+            self.assertIn("line-height: 1.9", pdf_html)
+            self.assertIn('<span class="latin-inline">Marketing Strategy</span>', pdf_html)
+            self.assertIn('id="afterword"', pdf_html)
+            self.assertIn("ပထမအချက်", pdf_html)
+            self.assertIn("Compound Interest", pdf_html)
+
+            epub_path = Path(res["epub"]["output_epub"])
+            validate_epub_archive(epub_path)
+            with zipfile.ZipFile(epub_path, "r") as zf:
+                css = zf.read("OEBPS/styles/book.css").decode("utf-8")
+                af_xml = zf.read("OEBPS/afterword.xhtml").decode("utf-8")
+                self.assertIn("PyanSoLatin", css)
+                self.assertIn("size-adjust: 88%", css)
+                self.assertNotIn(".latin-inline", css)  # zero double-shrink
+                self.assertIn("Compound Interest", af_xml)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,7 @@ import re
 import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,100 @@ BOILERPLATE_TITLE_RE = re.compile(
 SKIP_TAGS = {"script", "style", "svg", "code", "pre", "math", "noscript"}
 BLOCK_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "figcaption", "td", "th", "dt", "dd", "title"}
 VOID_ATOMIC_TAGS = {"br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "param", "source", "track", "wbr"}
+
+_PROPER_NOUN_STOPWORDS = frozenset({
+    "The", "This", "That", "These", "Those", "They", "Their", "There", "Then", "Than",
+    "When", "What", "Where", "Which", "While", "Who", "Whom", "Whose", "Why", "How",
+    "But", "And", "For", "Nor", "Not", "Yet", "You", "Your", "Yours", "Our", "Ours",
+    "His", "Her", "Hers", "Its", "She", "One", "Two", "Three", "Four", "Five", "Six",
+    "Seven", "Eight", "Nine", "Ten", "Some", "Many", "Most", "More", "Much", "Very",
+    "Just", "Also", "Even", "Only", "Here", "Now", "New", "Old", "All", "Any", "Each",
+    "Every", "Few", "Other", "Others", "Such", "Same", "First", "Second", "Third",
+    "Last", "Next", "Chapter", "Part", "Section", "Figure", "Table", "Note", "Notes",
+    "Introduction", "Conclusion", "Preface", "Appendix", "Epilogue", "Prologue",
+    "Contents", "Index", "Copyright", "Because", "However", "Instead", "Although",
+    "Though", "After", "Before", "During", "Without", "Within", "Between", "Through",
+    "About", "Above", "Below", "Under", "Over", "Into", "From", "With", "Until",
+    "Since", "Never", "Always", "Often", "Sometimes", "Perhaps", "Maybe", "People",
+    "Someone", "Everyone", "Anyone", "Nothing", "Something", "Everything", "Nobody",
+    "Yes", "Well", "Let", "Don", "Can", "Will", "Would", "Could", "Should", "Must",
+    "May", "Might", "Did", "Does", "Have", "Has", "Had", "Are", "Was", "Were", "Being",
+    "Been", "Make", "Take", "Give", "Come", "Look", "Think", "Know", "Want", "Need",
+    "Find", "Work", "Time", "Year", "Years", "Today", "World", "Life", "Way", "Day",
+    "Days", "Man", "Woman", "Men", "Women", "Good", "Great", "Best", "Better", "Right",
+    "Left", "Real", "True", "Big", "Small", "Long", "Short", "High", "Low", "Still",
+    "Back", "Again", "Once", "Twice", "Wait", "Stop", "Sure", "Please", "Thank", "Thanks",
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+    "January", "February", "March", "April", "June", "July", "August", "September",
+    "October", "November", "December",
+    "In", "On", "At", "To", "By", "Of", "As", "Or", "If", "So", "Up", "No", "Do", "Go",
+    "My", "We", "He", "It", "Is", "An", "Be", "Me", "Us", "Am", "Oh", "Ah",
+    "Later", "Soon", "Early", "Yesterday", "Tomorrow", "Finally", "Meanwhile",
+    "Clearly", "Obviously", "Simply", "Actually", "Indeed", "Therefore", "Thus",
+    "Hence", "Furthermore", "Moreover", "Otherwise", "Nevertheless", "Nonetheless",
+    "Despite", "Unlike", "Like", "Across", "Along", "Around", "Behind", "Beyond",
+})
+_MULTI_PROPER_RE = re.compile(
+    r"\b([A-Z][A-Za-z0-9'’-]{1,}(?:\s+(?:of|the|and|de|van|von|la|le|del)?\s*[A-Z][A-Za-z0-9'’-]{1,}){0,3})\b"
+)
+_ROMAN_NUM_RE = re.compile(r"^[IVXLCDM]+$")
+
+
+def extract_recurring_proper_nouns(
+    chapter_texts: list[tuple[int, str]],
+    *,
+    min_chapters: int = 2,
+    max_items: int = 80,
+) -> list[dict[str, Any]]:
+    """Zero-token sweep for recurring capitalized proper nouns across content chapters."""
+    doc_chapters: dict[str, set[int]] = defaultdict(set)
+    occurrences: Counter[str] = Counter()
+    eff_min_ch = min_chapters if len(chapter_texts) >= min_chapters else 1
+    min_occ = 1 if len(chapter_texts) >= min_chapters else 3
+
+    for ch_idx, text in chapter_texts:
+        for block in text.splitlines():
+            s = block.strip()
+            if not s or s.startswith("#"):
+                continue
+            for m in _MULTI_PROPER_RE.finditer(s):
+                tok = re.sub(r"\s+", " ", m.group(1)).strip(" '’-.,;:!?")
+                if not tok:
+                    continue
+                if " " in tok:
+                    words = tok.split()
+                    while words and (words[0] in _PROPER_NOUN_STOPWORDS or _ROMAN_NUM_RE.fullmatch(words[0])):
+                        words.pop(0)
+                    while words and (words[-1] in _PROPER_NOUN_STOPWORDS or _ROMAN_NUM_RE.fullmatch(words[-1])):
+                        words.pop()
+                    if not words:
+                        continue
+                    tok = " ".join(words)
+                    if " " not in tok and len(tok) < 3:
+                        continue
+                else:
+                    if len(tok) < 3 or tok in _PROPER_NOUN_STOPWORDS or _ROMAN_NUM_RE.fullmatch(tok):
+                        continue
+                    pos = m.start()
+                    if pos == 0:
+                        continue
+                    prev_two = s[max(0, pos - 2) : pos]
+                    prev_one = s[pos - 1]
+                    if prev_two in (". ", "! ", "? ", ": ", "— ", '" ', "” ") or prev_one in ('"', "“", "(", "\n"):
+                        continue
+                doc_chapters[tok].add(ch_idx)
+                occurrences[tok] += 1
+
+    recurring: list[dict[str, Any]] = []
+    for term, ch_set in doc_chapters.items():
+        if len(ch_set) >= eff_min_ch and occurrences[term] >= min_occ:
+            recurring.append({
+                "term": term,
+                "chapters": len(ch_set),
+                "occurrences": occurrences[term],
+            })
+    recurring.sort(key=lambda item: (-item["chapters"], -item["occurrences"], item["term"]))
+    return recurring[:max_items]
 
 
 def local_tag(tag: str) -> str:
@@ -435,6 +530,7 @@ def _inspect_markdown_or_txt(path: Path) -> dict[str, Any]:
     raw = path.read_text(encoding="utf-8")
     sections = re.split(r"(?=^#{1,2}\s+\S)", raw, flags=re.MULTILINE)
     chapters: list[dict[str, Any]] = []
+    chapter_texts: list[tuple[int, str]] = []
     total_words = 0
     total_turns = 0
     for idx, sec in enumerate(sections):
@@ -447,8 +543,10 @@ def _inspect_markdown_or_txt(path: Path) -> dict[str, Any]:
         turns = sum(1 for ln in s.splitlines() if SRC_TURN_RE.match(ln.strip()))
         total_words += wc
         total_turns += turns
+        ch_idx = len(chapters)
+        chapter_texts.append((ch_idx, s))
         chapters.append({
-            "index": len(chapters),
+            "index": ch_idx,
             "title": title,
             "locator": str(path),
             "word_count": wc,
@@ -471,6 +569,7 @@ def _inspect_markdown_or_txt(path: Path) -> dict[str, Any]:
         "metrics": {"images": sum(c["images"] for c in chapters), "tables": sum(c["tables"] for c in chapters), "footnotes": 0, "dialogue_turns": total_turns},
         "recommended_mode": "mode_b",
         "routing_reason": "Markdown/TXT manuscript routes cleanly to Mode B (Print-Grade PDF + Clean EPUB 3).",
+        "recurring_proper_nouns": extract_recurring_proper_nouns(chapter_texts),
         "chapters": chapters,
         "suggested_sessions": _suggest_sessions(chapters),
     }
@@ -490,6 +589,7 @@ def inspect_book(source_path: str | Path) -> dict[str, Any]:
         toc_titles = _extract_toc_titles(zf, opf)
         namelist = set(zf.namelist())
         chapters: list[dict[str, Any]] = []
+        chapter_texts: list[tuple[int, str]] = []
         tot_words = tot_images = tot_tables = tot_footnotes = tot_turns = 0
 
         for idx, sid in enumerate(opf["spine_ids"]):
@@ -527,6 +627,7 @@ def inspect_book(source_path: str | Path) -> dict[str, Any]:
                 tot_tables += m["tables"]
                 tot_footnotes += m["footnotes"]
                 tot_turns += m["dialogue_turns"]
+                chapter_texts.append((idx, "\n\n".join(blocks)))
             chapters.append({
                 "index": idx,
                 "spine_id": sid,
@@ -573,6 +674,7 @@ def inspect_book(source_path: str | Path) -> dict[str, Any]:
         },
         "recommended_mode": rec_mode,
         "routing_reason": reason,
+        "recurring_proper_nouns": extract_recurring_proper_nouns(chapter_texts),
         "chapters": chapters,
         "suggested_sessions": _suggest_sessions(chapters),
     }

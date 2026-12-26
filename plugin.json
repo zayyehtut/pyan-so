@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "pyan-so",
   "displayName": "ပြန်ဆို (Pyan So)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Burmese literary book translation & publishing studio — voice-first calibration, two-pass editorial polish, lossless XHTML EPUB splicing, and print-grade Burmese PDF/EPUB 3 binding.",
   "logo": "assets/logo.png",
   "repository": "https://github.com/zayyehtut/pyan-so",

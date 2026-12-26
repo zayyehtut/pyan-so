@@ -35,12 +35,30 @@ DEFAULT_BANNED_SUBSTRINGS = (
 )
 
 
+_INLINE_TAG_OR_ENTITY_RE = re.compile(r"(<[^>]+>|&[A-Za-z0-9#]+;)")
+_LATIN_RUN_RE = re.compile(r"([A-Za-z][A-Za-z0-9'’./+-]*(?:\s+[A-Za-z0-9'’./+-]+)*)")
+
+
+def _wrap_inline_latin(rendered_html: str) -> str:
+    """Wrap inline Latin runs inside mixed Myanmar prose so PDF can optically scale them (0.89em)."""
+    if not re.search(r"[\u1000-\u104F]", rendered_html):
+        return rendered_html
+    parts = _INLINE_TAG_OR_ENTITY_RE.split(rendered_html)
+    out: list[str] = []
+    for part in parts:
+        if not part or part.startswith("<") or (part.startswith("&") and part.endswith(";")):
+            out.append(part)
+        else:
+            out.append(_LATIN_RUN_RE.sub(r'<span class="latin-inline">\1</span>', part))
+    return "".join(out)
+
+
 def _inline_md_to_html(text: str) -> str:
     esc = html.escape(text, quote=False)
     esc = re.sub(r"\*\*\*(.+?)\*\*\*", r"<strong><em>\1</em></strong>", esc)
     esc = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc)
     esc = re.sub(r"(?<!\*)\*([^*]+?)\*(?!\*)", r"<em>\1</em>", esc)
-    return esc
+    return _wrap_inline_latin(esc)
 
 
 def _strip_outer_italics(line: str) -> str:
@@ -531,7 +549,8 @@ def _compose_book_html(
             )
         elif p.kind == "afterword":
             inner = [f'<div class="running-marker">{hdr}</div>']
-            inner.append(f'<h1 class="major-heading">{html.escape(p.label)}</h1>')
+            inner.append(f'<h1 id="{html.escape(p.slug)}" class="major-heading">{html.escape(p.label)}</h1>')
+            inner.extend(p.preamble_html)
             for sec in p.sections:
                 inner.append(f'<h2 id="{html.escape(sec.anchor)}" class="section-heading">{html.escape(sec.title)}</h2>')
                 inner.extend(sec.blocks_html)
@@ -619,8 +638,9 @@ def _compose_book_html(
     margin: 0; padding: 0; counter-reset: bookpage 0;
     background: {paper_hex}; color: #1E1E1E;
     font-family: "Noto Sans Myanmar", "Liberation Serif", sans-serif;
-    font-size: 8.95pt; line-height: 1.88; text-align: left;
+    font-size: 8.95pt; line-height: 1.9; text-align: left;
   }}
+  .latin-inline {{ font-size: 0.89em; }}
   .running-marker {{ string-set: running-part content(); height: 0; overflow: hidden; font-size: 0; }}
   .cover-page {{ page: cover; width: {w_str}; height: {h_str}; break-after: page; overflow: hidden; }}
   .cover-page img {{ width: {w_str}; height: {h_str}; display: block; object-fit: cover; }}

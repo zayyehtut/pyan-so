@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""cli.py — Standalone CLI mirroring all 15 ပြန်ဆို (Pyan So) MCP tools.
+"""cli.py — Standalone CLI for ပြန်ဆို (Pyan So).
 
 100% Python 3.10+ stdlib at top level. Works identically under pyenv, venv,
-or system Python.
+or system Python. Exposes all 16 explicit subcommands including `bundle` and `unbundle`.
 """
 
 from __future__ import annotations
@@ -21,7 +21,15 @@ if str(_PLUGIN_ROOT) not in sys.path:
 from core.env import check_environment
 from core.glossary import glossary_impact, snapshot_glossary_state
 from core.qa import check_file
-from core.state import init_book_workspace, lock_voice_bible, plan_work, set_human_lock, update_unit_state
+from core.state import (
+    bundle_workspace,
+    init_book_workspace,
+    lock_voice_bible,
+    plan_work,
+    set_human_lock,
+    unbundle_workspace,
+    update_unit_state,
+)
 
 
 def _emit(payload: dict[str, Any], as_json: bool) -> None:
@@ -153,6 +161,16 @@ def cmd_splice_epub(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bundle(args: argparse.Namespace) -> int:
+    _emit(bundle_workspace(args.book_dir, out_zip=args.out), args.json)
+    return 0
+
+
+def cmd_unbundle(args: argparse.Namespace) -> int:
+    _emit(unbundle_workspace(args.zip_path, dest_dir=args.dest), args.json)
+    return 0
+
+
 def cmd_bind_release(args: argparse.Namespace) -> int:
     from core.pdf_binder import bind_release
     res = bind_release(
@@ -173,7 +191,7 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--json", action="store_true")
     d.set_defaults(func=cmd_doctor)
 
-    ins = sub.add_parser("inspect", help="Inspect EPUB/MD/TXT structure and recommend publishing mode")
+    ins = sub.add_parser("inspect", help="Inspect EPUB/MD/TXT structure, proper nouns, and recommended mode")
     ins.add_argument("source")
     ins.add_argument("--json", action="store_true")
     ins.set_defaults(func=cmd_inspect)
@@ -221,6 +239,18 @@ def build_parser() -> argparse.ArgumentParser:
     lv.add_argument("--json", action="store_true")
     lv.set_defaults(func=cmd_lock_voice_bible)
 
+    bu = sub.add_parser("bundle", help="Archive a book workspace into a single atomic ZIP bundle")
+    bu.add_argument("book_dir")
+    bu.add_argument("--out", default=None, help="Destination ZIP path")
+    bu.add_argument("--json", action="store_true")
+    bu.set_defaults(func=cmd_bundle)
+
+    ub = sub.add_parser("unbundle", help="Safely extract a workspace ZIP bundle (Zip Slip protected)")
+    ub.add_argument("zip_path")
+    ub.add_argument("--dest", default=None, help="Destination root directory (default: $PYAN_SO_HOME or ./pyan-so)")
+    ub.add_argument("--json", action="store_true")
+    ub.set_defaults(func=cmd_unbundle)
+
     ec = sub.add_parser("extract-cover", help="Extract original EPUB cover image to embed as-is in Mode B releases")
     ec.add_argument("source")
     ec.add_argument("out_dir")
@@ -246,7 +276,7 @@ def build_parser() -> argparse.ArgumentParser:
     eg.add_argument("--json", action="store_true")
     eg.set_defaults(func=cmd_extract_segments)
 
-    ck = sub.add_parser("check-burmese", help="Run objective Burmese QA (no numeric score gate)")
+    ck = sub.add_parser("check-burmese", help="Run objective Burmese QA + V14 anti-summary guard (no score gate)")
     ck.add_argument("target")
     ck.add_argument("--source", default=None)
     ck.add_argument("--glossary", default=None)
@@ -269,7 +299,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--toc-json", default=None)
     sp.add_argument("--genre", default="default")
     sp.add_argument("--no-fonts", action="store_true")
-    sp.add_argument("--cover-image", default=None, help="Optional recreated cover image PNG/JPG to swap into EPUB")
+    sp.add_argument("--cover-image", default=None, help="Optional custom cover image PNG/JPG to swap into EPUB")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_splice_epub)
 

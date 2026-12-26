@@ -14,7 +14,23 @@ from typing import Any
 from core.state import load_state, save_state, sha256_text
 from core.yaml_io import dumps_yaml, loads_yaml
 
+DEFAULT_GLOSSARY_FILENAME = "glossary.json"
+LEGACY_GLOSSARY_FILENAME = "glossary.yaml"
 VALID_GLOSSARY_TYPES = ("exact", "domain_context", "character_voice", "phrase_callback")
+
+
+def resolve_glossary_path(book_dir: str | Path, glossary_path: str | Path | None = None) -> Path:
+    """Resolve glossary path: explicit arg, then glossary.json, then legacy glossary.yaml."""
+    if glossary_path:
+        return Path(glossary_path)
+    bdir = Path(book_dir)
+    json_p = bdir / DEFAULT_GLOSSARY_FILENAME
+    if json_p.is_file():
+        return json_p
+    yaml_p = bdir / LEGACY_GLOSSARY_FILENAME
+    if yaml_p.is_file():
+        return yaml_p
+    return json_p
 
 
 def _normalize_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
@@ -32,12 +48,15 @@ def _normalize_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
         hints = [str(h).strip() for h in hints_raw if str(h).strip()]
     else:
         hints = []
+    notes_val = raw.get("notes")
+    if notes_val is None:
+        notes_val = raw.get("note", "")
     return {
         "term": term,
         "burmese": burmese,
         "type": gtype,
         "context_hints": hints,
-        "notes": str(raw.get("notes", "")).strip(),
+        "notes": str(notes_val).strip(),
     }
 
 
@@ -68,7 +87,7 @@ def _parse_markdown_glossary(raw_text: str) -> list[dict[str, Any]]:
 
 
 def load_glossary(path: str | Path | None) -> list[dict[str, Any]]:
-    """Load typed `glossary.yaml` or fall back gracefully to legacy Markdown table."""
+    """Load typed `glossary.json` (preferred), legacy `glossary.yaml`, or Markdown table."""
     if not path:
         return []
     p = Path(path)
@@ -77,7 +96,12 @@ def load_glossary(path: str | Path | None) -> list[dict[str, Any]]:
     raw = p.read_text(encoding="utf-8")
     if not raw.strip():
         return []
-    if p.suffix.lower() in (".yaml", ".yml"):
+    suffix = p.suffix.lower()
+    if suffix == ".json":
+        data = json.loads(raw)
+        raw_list = data.get("entries", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        return [norm for item in raw_list if isinstance(item, dict) and (norm := _normalize_entry(item)) is not None]
+    if suffix in (".yaml", ".yml"):
         data = loads_yaml(raw)
         if isinstance(data, dict):
             raw_list = data.get("entries", [])
@@ -98,7 +122,13 @@ def load_glossary(path: str | Path | None) -> list[dict[str, Any]]:
 def save_glossary(path: str | Path, entries: list[dict[str, Any]]) -> Path:
     p = Path(path)
     normalized = [n for item in entries if (n := _normalize_entry(item)) is not None]
-    p.write_text(dumps_yaml({"schema_version": 1, "entries": normalized}), encoding="utf-8")
+    if p.suffix.lower() in (".yaml", ".yml"):
+        p.write_text(dumps_yaml({"schema_version": 1, "entries": normalized}), encoding="utf-8")
+    else:
+        p.write_text(
+            json.dumps({"schema_version": 2, "entries": normalized}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
     return p
 
 
@@ -159,7 +189,7 @@ def compute_glossary_hashes(entries: list[dict[str, Any]]) -> tuple[dict[str, st
 def snapshot_glossary_state(book_dir: str | Path, glossary_path: str | Path | None = None) -> dict[str, Any]:
     """Record current glossary hashes into `book_state.json` after syncing."""
     bdir = Path(book_dir)
-    gp = Path(glossary_path) if glossary_path else (bdir / "glossary.yaml")
+    gp = resolve_glossary_path(bdir, glossary_path)
     entries = load_glossary(gp)
     per_term, overall = compute_glossary_hashes(entries)
     state = load_state(bdir)
@@ -183,9 +213,9 @@ def _read_source_text(path: Path) -> str:
 
 
 def glossary_impact(book_dir: str | Path, glossary_path: str | Path | None = None) -> dict[str, Any]:
-    """Compare current `glossary.yaml` with recorded snapshot and list affected units."""
+    """Compare current glossary (`glossary.json` or legacy `.yaml`) with snapshot and list affected units."""
     bdir = Path(book_dir)
-    gp = Path(glossary_path) if glossary_path else (bdir / "glossary.yaml")
+    gp = resolve_glossary_path(bdir, glossary_path)
     entries = load_glossary(gp)
     current_map, overall = compute_glossary_hashes(entries)
     state = load_state(bdir)
