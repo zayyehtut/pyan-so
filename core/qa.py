@@ -252,7 +252,11 @@ def check_burmese_text(
                 })
 
         # V12.stray_asterisk
-        if not stripped.startswith(("---", "***")) and has_unbalanced_asterisks(cur):
+        if (
+            not stripped.startswith(("---", "***"))
+            and not re.fullmatch(r"\*(?:\s+\*){2,}", stripped)
+            and has_unbalanced_asterisks(cur)
+        ):
             hard_fails.append({
                 "rule": "V12.stray_asterisk",
                 "line": lineno,

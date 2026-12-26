@@ -17,12 +17,12 @@ Read [`references/myanmar-literary-voices.md`](./references/myanmar-literary-voi
 ## Steps
 
 1. **Check environment & inspect the book:**
-   - Call `pyanso_doctor` (or `python3 cli.py doctor --json`).
-   - Call `pyanso_inspect` on the source file (EPUB 2/3, MD, or TXT).
-   - Report word count, chapter/session layout, dialogue-turn count, complexity metrics (`images`, `tables`, `footnotes`), and the recommended publishing mode (`mode_a`, `mode_b`, or `both`).
+   - Call `pyanso_doctor` (CLI fallback: `pyan-so doctor --json` or `python3 cli.py doctor --json`).
+   - Call `pyanso_inspect` (CLI: `pyan-so inspect <source> --json`) on the source file (EPUB 2/3, MD, or TXT).
+   - Report word count, chapter/session layout, dialogue-turn count, complexity metrics (`images`, `tables`, `footnotes`, `has_cover`), and the recommended publishing mode (`mode_a`, `mode_b`, or `both`).
 
 2. **Initialize the transparent book workspace:**
-   - Call `pyanso_init_book` (creating `books/<slug>/` with `book_state.json`, `voice_bible.md`, `glossary.yaml`, and `release_config.yaml`).
+   - Call `pyanso_init_book` (CLI: `pyan-so init-book books/<slug> --title "..." --author "..." --source <source> --mode <mode> --json`), creating `books/<slug>/` with `book_state.json`, `voice_bible.md`, `glossary.yaml`, and `release_config.yaml`.
 
 3. **Sample the book's voice layers:**
    - Read 3–4 short passages spanning the book's distinct layers (opener/framing, core exposition, peak tension/dialogue, afterword).
@@ -40,5 +40,5 @@ Read [`references/myanmar-literary-voices.md`](./references/myanmar-literary-voi
 
 5. **Lock `voice_bible.md` & snapshot glossary:**
    - Write the approved touchstone, pronoun matrix, terminology policy, and chosen Gold Samples into `books/<slug>/voice_bible.md`.
-   - Set `"voice_bible_locked": true` in `book_state.json`.
-   - Call `pyanso_glossary_impact` with `snapshot: true` to record initial term hashes.
+   - Call `pyanso_lock_voice_bible` with `locked: true` (CLI: `pyan-so lock-voice-bible books/<slug> --json`). Never hand-edit `book_state.json`.
+   - Call `pyanso_glossary_impact` with `snapshot: true` (CLI: `pyan-so glossary-impact books/<slug> --snapshot --json`) to record initial term hashes.

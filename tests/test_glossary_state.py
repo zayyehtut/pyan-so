@@ -74,11 +74,18 @@ class TestYamlStateGlossary(unittest.TestCase):
             # Simulate manual human edit on s02
             out2.write_text("ဒုတိယ အခန်း (လူကိုယ်တိုင် ပြင်ပြီး)။", encoding="utf-8")
 
+            from core.state import lock_voice_bible, load_state
+            self.assertFalse(load_state(bdir)["voice_bible_locked"])
+            lock_voice_bible(bdir, True)
+            self.assertTrue(load_state(bdir)["voice_bible_locked"])
+
             p2 = plan_work(bdir, wave_size=3)
             self.assertEqual(p2["locked_count"], 1)
             self.assertEqual(len(p2["human_edited_detected"]), 1)
             self.assertEqual(p2["human_edited_detected"][0]["unit_id"], "s02")
             self.assertEqual(p2["strategy"], "sequential")  # s03, s04, s05 = 3 pending
+            s02_entry = next(u for u in load_state(bdir)["units"] if u["id"] == "s02")
+            self.assertTrue(s02_entry["source_sha256"])
 
     def test_glossary_slice_and_impact(self) -> None:
         with tempfile.TemporaryDirectory() as td:

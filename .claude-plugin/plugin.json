@@ -1,0 +1,22 @@
+{
+  "name": "pyan-so",
+  "version": "1.1.0",
+  "description": "ပြန်ဆို (Pyan So) — Burmese literary book translation & publishing studio: voice-first calibration, two-pass editorial polish, lossless XHTML EPUB splicing, and print-grade Burmese PDF/EPUB 3 binding.",
+  "author": {
+    "name": "Zay Ye Htut"
+  },
+  "repository": "https://github.com/zayyehtut/pyan-so",
+  "homepage": "https://zayyehtut.github.io/pyan-so/",
+  "license": "MIT",
+  "keywords": [
+    "burmese",
+    "myanmar",
+    "book-translation",
+    "epub",
+    "pdf",
+    "literary-translation",
+    "pyan-so"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

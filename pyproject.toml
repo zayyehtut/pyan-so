@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyan-so"
+version = "1.1.0"
+description = "ပြန်ဆို (Pyan So) — Zero-dependency Burmese literary book translation & publishing studio for AI agents."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Zay Ye Htut" }]
+keywords = ["burmese", "myanmar", "book-translation", "epub", "pdf", "literary-translation", "mcp", "agent-skills"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://zayyehtut.github.io/pyan-so/"
+Repository = "https://github.com/zayyehtut/pyan-so"
+
+[project.scripts]
+pyan-so = "cli:main"
+pyan-so-mcp = "mcp.server:main"
+
+[tool.setuptools]
+py-modules = ["cli"]
+packages = ["core", "hooks", "mcp"]

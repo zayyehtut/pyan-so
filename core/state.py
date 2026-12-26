@@ -150,7 +150,10 @@ def _default_release_config(title_en: str, author_en: str, genre: str = "default
         },
         "cover": {
             "background_image": "",
-            "overlay_mode": "auto_pil",  # auto_pil | centered | lower_third
+            "overlay_mode": "auto_pil",  # auto_pil | top | centered | lower_third
+            "text_theme": "auto",        # auto | light | dark
+            "scrim": "auto",             # auto | dark | light | none
+            "show_imprint": True,
         },
         "parts": [],
         "exclude_from_release": [
@@ -253,6 +256,13 @@ def update_unit_state(book_dir: str | Path, unit_id: str, **fields: Any) -> dict
         }
         units.append(target)
     target.update(fields)
+    src = target.get("source_file")
+    if src and "source_sha256" not in fields:
+        sp = Path(src)
+        if not sp.is_absolute():
+            sp = Path(book_dir) / sp
+        if sp.is_file():
+            target["source_sha256"] = sha256_file(sp)
     out = target.get("output_file")
     if out and "content_sha256" not in fields:
         op = Path(out)
@@ -271,6 +281,14 @@ def set_human_lock(book_dir: str | Path, unit_id: str, locked: bool) -> dict[str
         human_locked=bool(locked),
         status="locked" if locked else "reviewed",
     )
+
+
+def lock_voice_bible(book_dir: str | Path, locked: bool = True) -> dict[str, Any]:
+    """Atomically toggle `voice_bible_locked` in `book_state.json`."""
+    state = load_state(book_dir)
+    state["voice_bible_locked"] = bool(locked)
+    save_state(book_dir, state)
+    return {"book_dir": str(book_dir), "voice_bible_locked": bool(locked)}
 
 
 def _resolve_in_book(book_dir: Path, raw_path: str) -> Path:

@@ -21,14 +21,14 @@ if str(_PLUGIN_ROOT) not in sys.path:
 from core.env import check_environment
 from core.epub_splicer import splice_epub
 from core.glossary import glossary_impact, snapshot_glossary_state
-from core.ingest import extract_epub_segments, extract_session_packet, inspect_book
-from core.pdf_binder import bind_release
+from core.ingest import extract_epub_cover, extract_epub_segments, extract_session_packet, inspect_book
+from core.pdf_binder import bind_release, render_cover_artifact
 from core.qa import check_file
-from core.state import init_book_workspace, plan_work
+from core.state import init_book_workspace, lock_voice_bible, plan_work, set_human_lock, update_unit_state
 
 SERVER_INFO = {
     "name": "pyan-so",
-    "version": "1.0.0",
+    "version": "1.1.0",
 }
 
 TOOLS: list[dict[str, Any]] = [
@@ -39,7 +39,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "pyanso_inspect",
-        "description": "Inspect EPUB 2/3 or Markdown/TXT structure, word counts, images, tables, footnotes, dialogue turns, and recommended publishing mode.",
+        "description": "Inspect EPUB 2/3 or Markdown/TXT structure, word counts, images, tables, footnotes, dialogue turns, cover detection, and recommended publishing mode.",
         "inputSchema": {
             "type": "object",
             "properties": {"source_path": {"type": "string", "description": "Path to EPUB, Markdown, or TXT source file."}},
@@ -77,8 +77,75 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "pyanso_update_unit",
+        "description": "Atomically update a unit entry in book_state.json and auto-recompute source/content SHA-256 hashes.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "book_dir": {"type": "string"},
+                "unit_id": {"type": "string"},
+                "status": {"type": "string"},
+                "title": {"type": "string"},
+                "mode": {"type": "string"},
+                "source_file": {"type": "string"},
+                "output_file": {"type": "string"},
+                "notes": {"type": "string"},
+            },
+            "required": ["book_dir", "unit_id"],
+        },
+    },
+    {
+        "name": "pyanso_lock_unit",
+        "description": "Atomically set or clear human_locked protection on a unit in book_state.json.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "book_dir": {"type": "string"},
+                "unit_id": {"type": "string"},
+                "locked": {"type": "boolean", "default": True},
+            },
+            "required": ["book_dir", "unit_id"],
+        },
+    },
+    {
+        "name": "pyanso_lock_voice_bible",
+        "description": "Atomically lock or unlock voice_bible_locked in book_state.json after the Calibration Gate.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "book_dir": {"type": "string"},
+                "locked": {"type": "boolean", "default": True},
+            },
+            "required": ["book_dir"],
+        },
+    },
+    {
+        "name": "pyanso_extract_cover",
+        "description": "Detect and extract the original EPUB cover image and return luminance/palette analysis plus textless Nano Banana recreation prompts.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string", "description": "Path to source EPUB."},
+                "out_dir": {"type": "string", "description": "Directory to save original_cover.<ext>."},
+            },
+            "required": ["source_path", "out_dir"],
+        },
+    },
+    {
+        "name": "pyanso_render_cover",
+        "description": "Render an adaptive-contrast HarfBuzz Burmese cover PNG (assets/cover_final.png by default) for visual QA and reuse in Mode A/B.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "config_path": {"type": "string", "description": "Path to release_config.yaml."},
+                "out_path": {"type": "string", "description": "Optional output PNG path."},
+            },
+            "required": ["config_path"],
+        },
+    },
+    {
         "name": "pyanso_extract_session",
-        "description": "Bundle source chapters with locked voice_bible.md and active typed glossary slice into a Mode B session packet.",
+        "description": "Bundle source chapters with locked voice_bible.md and active typed glossary slice into a Mode B session packet (optionally extracting EPUB content diagrams).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -89,6 +156,7 @@ TOOLS: list[dict[str, Any]] = [
                 "glossary_path": {"type": "string"},
                 "source_out": {"type": "string"},
                 "packet_out": {"type": "string"},
+                "extract_images_dir": {"type": "string"},
             },
             "required": ["source_path"],
         },
@@ -135,7 +203,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "pyanso_splice_epub",
-        "description": "Validate placeholder manifests and splice translated segments/*.my.json back into the original EPUB with embedded Myanmar fonts and CSS.",
+        "description": "Validate placeholder manifests and splice translated segments/*.my.json back into the original EPUB with embedded Myanmar fonts, CSS, and optional recreated cover.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -146,13 +214,14 @@ TOOLS: list[dict[str, Any]] = [
                 "toc_translations": {"type": "object"},
                 "genre": {"type": "string"},
                 "embed_fonts": {"type": "boolean", "default": True},
+                "cover_image": {"type": "string"},
             },
             "required": ["source_epub", "segments_dir", "output_epub"],
         },
     },
     {
         "name": "pyanso_bind_release",
-        "description": "Compile Mode B print-grade Pyan So PDF (2-pass Myanmar TOC + cover composite) and/or Clean Reflowable EPUB 3.",
+        "description": "Compile Mode B print-grade Pyan So PDF (2-pass Myanmar TOC + adaptive cover composite) and/or Clean Reflowable EPUB 3.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -185,6 +254,21 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         )
     if name == "pyanso_plan_work":
         return plan_work(args["book_dir"], wave_size=int(args.get("wave_size", 4)))
+    if name == "pyanso_update_unit":
+        fields = {
+            k: args[k]
+            for k in ("status", "title", "mode", "source_file", "output_file", "notes")
+            if k in args and args[k] is not None
+        }
+        return update_unit_state(args["book_dir"], args["unit_id"], **fields)
+    if name == "pyanso_lock_unit":
+        return set_human_lock(args["book_dir"], args["unit_id"], bool(args.get("locked", True)))
+    if name == "pyanso_lock_voice_bible":
+        return lock_voice_bible(args["book_dir"], bool(args.get("locked", True)))
+    if name == "pyanso_extract_cover":
+        return extract_epub_cover(args["source_path"], args["out_dir"])
+    if name == "pyanso_render_cover":
+        return render_cover_artifact(args["config_path"], out_path=args.get("out_path"))
     if name == "pyanso_extract_session":
         return extract_session_packet(
             args["source_path"],
@@ -194,6 +278,7 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             glossary_path=args.get("glossary_path"),
             source_out=args.get("source_out"),
             packet_out=args.get("packet_out"),
+            extract_images_dir=args.get("extract_images_dir"),
         )
     if name == "pyanso_extract_segments":
         return extract_epub_segments(
@@ -221,6 +306,7 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             toc_translations=args.get("toc_translations"),
             genre=args.get("genre", "default"),
             embed_fonts=bool(args.get("embed_fonts", True)),
+            cover_image=args.get("cover_image"),
         )
     if name == "pyanso_bind_release":
         return bind_release(

@@ -279,6 +279,39 @@ def validate_epub_archive(epub_path: str | Path) -> dict[str, Any]:
     return {"valid": True, "xml_files_checked": xml_count, "broken_links": []}
 
 
+def _media_type_for_cover(path: Path) -> tuple[str, str]:
+    ext = path.suffix.lower()
+    if ext == ".png":
+        return ".png", "image/png"
+    if ext in (".jpg", ".jpeg"):
+        return ".jpg", "image/jpeg"
+    if ext == ".webp":
+        return ".webp", "image/webp"
+    return ".jpg", "image/jpeg"
+
+
+def _rewrite_cover_references(raw_bytes: bytes, old_basename: str, new_basename: str) -> bytes:
+    """Update XHTML img/image src references when a replaced cover changes extension."""
+    if old_basename == new_basename:
+        return raw_bytes
+    root = parse_xml_bytes(raw_bytes)
+    changed = False
+    for el in root.iter():
+        lt = local_tag(el.tag)
+        if lt in ("img", "image"):
+            for attr in ("src", "{http://www.w3.org/1999/xlink}href", "href"):
+                val = el.attrib.get(attr)
+                if not val:
+                    continue
+                if val == old_basename or val.endswith("/" + old_basename):
+                    prefix = val[: len(val) - len(old_basename)]
+                    el.set(attr, prefix + new_basename)
+                    changed = True
+    if not changed:
+        return raw_bytes
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
 def splice_epub(
     source_epub: str | Path,
     segments_dir: str | Path,
@@ -288,8 +321,11 @@ def splice_epub(
     toc_translations: dict[str, str] | None = None,
     genre: str = "default",
     embed_fonts: bool = True,
+    cover_image: str | Path | None = None,
 ) -> dict[str, Any]:
     """Splice translated `segments/*.my.json` files back into the original EPUB losslessly."""
+    from core.ingest import detect_epub_cover
+
     src_ep = Path(source_epub)
     sdir = Path(segments_dir)
     out_ep = Path(output_epub)
@@ -319,12 +355,40 @@ def splice_epub(
     ]
     has_embedded_fonts = bool(embed_list)
 
+    new_cover_path = Path(cover_image) if cover_image else None
+    if new_cover_path is not None and not new_cover_path.is_file():
+        raise FileNotFoundError(f"Cover image not found: {new_cover_path}")
+
     spliced_files = 0
     spliced_segments = 0
+    cover_replaced = False
 
     with zipfile.ZipFile(src_ep, "r") as zin:
         opf = _read_opf_info(zin)
         opf_dir = opf["opf_dir"]
+        existing_cover = detect_epub_cover(zin, opf) if new_cover_path else None
+
+        cover_old_arc = ""
+        cover_new_arc = ""
+        cover_new_href_opf = ""
+        cover_new_mtype = ""
+        cover_new_bytes = b""
+        cover_inject_new = False
+        if new_cover_path is not None:
+            new_ext, cover_new_mtype = _media_type_for_cover(new_cover_path)
+            cover_new_bytes = new_cover_path.read_bytes()
+            if existing_cover:
+                cover_old_arc = existing_cover["full_path"]
+                old_dir = posixpath.dirname(cover_old_arc)
+                old_stem = Path(cover_old_arc).stem
+                new_fname = f"{old_stem}{new_ext}"
+                cover_new_arc = posixpath.join(old_dir, new_fname) if old_dir else new_fname
+                cover_new_href_opf = posixpath.relpath(cover_new_arc, opf_dir or ".")
+            else:
+                cover_inject_new = True
+                cover_new_href_opf = f"images/pyanso_cover{new_ext}"
+                cover_new_arc = posixpath.join(opf_dir, cover_new_href_opf) if opf_dir else cover_new_href_opf
+
         css_rel_opf = "styles/pyan-so-my.css"
         css_arc = posixpath.join(opf_dir, css_rel_opf) if opf_dir else css_rel_opf
         font_rels_opf: list[str] = []
@@ -346,6 +410,12 @@ def splice_epub(
                 name = info.filename
                 if name == "mimetype":
                     continue
+                if cover_old_arc and name == cover_old_arc:
+                    zout.writestr(cover_new_arc, cover_new_bytes, compress_type=zipfile.ZIP_DEFLATED)
+                    written_arcs.add(cover_new_arc)
+                    cover_replaced = True
+                    continue
+
                 raw = zin.read(name)
 
                 if name == opf["opf_path"]:
@@ -355,6 +425,35 @@ def splice_epub(
                         css_href_rel=css_rel_opf,
                         font_hrefs_rel=font_rels_opf,
                     )
+                    if new_cover_path is not None:
+                        opf_root = parse_xml_bytes(raw)
+                        if existing_cover:
+                            for el in opf_root.iter():
+                                if local_tag(el.tag) == "item" and el.attrib.get("id") == existing_cover["id"]:
+                                    el.set("href", cover_new_href_opf)
+                                    el.set("media-type", cover_new_mtype)
+                                    break
+                        elif cover_inject_new:
+                            manifest_el = next((el for el in opf_root.iter() if local_tag(el.tag) == "manifest"), None)
+                            metadata_el = next((el for el in opf_root.iter() if local_tag(el.tag) == "metadata"), None)
+                            if manifest_el is not None:
+                                existing_ids = {el.attrib.get("id", "") for el in opf_root.iter() if local_tag(el.tag) == "item"}
+                                cid = "pyanso-cover-img"
+                                while cid in existing_ids:
+                                    cid += "_x"
+                                item_tag = f"{{{OPF_NS}}}item" if OPF_NS in manifest_el.tag else "item"
+                                item_attrs = {
+                                    "id": cid,
+                                    "href": cover_new_href_opf,
+                                    "media-type": cover_new_mtype,
+                                }
+                                if str(opf.get("opf_version", "")).startswith("3"):
+                                    item_attrs["properties"] = "cover-image"
+                                ET.SubElement(manifest_el, item_tag, item_attrs)
+                                if metadata_el is not None and not opf.get("cover_meta_id"):
+                                    meta_tag = f"{{{OPF_NS}}}meta" if OPF_NS in opf_root.tag else "meta"
+                                    ET.SubElement(metadata_el, meta_tag, {"name": "cover", "content": cid})
+                        raw = ET.tostring(opf_root, encoding="utf-8", xml_declaration=True)
                 elif name in (opf.get("nav_path"), opf.get("ncx_path")) and toc_translations:
                     raw = _translate_toc_labels(raw, toc_translations)
                 elif name in translations_by_archive:
@@ -392,11 +491,19 @@ def splice_epub(
                             "href": rel_css,
                         })
                     raw = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+                    if cover_old_arc and cover_new_arc != cover_old_arc:
+                        raw = _rewrite_cover_references(raw, Path(cover_old_arc).name, Path(cover_new_arc).name)
                     spliced_files += 1
+                elif cover_old_arc and cover_new_arc != cover_old_arc and name.endswith(".xhtml"):
+                    raw = _rewrite_cover_references(raw, Path(cover_old_arc).name, Path(cover_new_arc).name)
 
                 zout.writestr(name, raw, compress_type=zipfile.ZIP_DEFLATED)
                 written_arcs.add(name)
 
+            if cover_inject_new and cover_new_arc not in written_arcs:
+                zout.writestr(cover_new_arc, cover_new_bytes, compress_type=zipfile.ZIP_DEFLATED)
+                written_arcs.add(cover_new_arc)
+                cover_replaced = True
             if css_arc not in written_arcs:
                 zout.writestr(css_arc, css_bytes, compress_type=zipfile.ZIP_DEFLATED)
             for farc, fbytes in font_arcs:
@@ -410,6 +517,7 @@ def splice_epub(
         "bytes": out_ep.stat().st_size,
         "spliced_files": spliced_files,
         "spliced_segments": spliced_segments,
+        "cover_replaced": cover_replaced,
         "fonts_embedded": [fn for fn, _ in embed_list],
         "validation": validation,
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cli.py — Standalone CLI mirroring all 10 ပြန်ဆို (Pyan So) MCP tools.
+"""cli.py — Standalone CLI mirroring all 15 ပြန်ဆို (Pyan So) MCP tools.
 
 100% Python 3.10+ stdlib at top level. Works identically under pyenv, venv,
 or system Python.
@@ -21,7 +21,7 @@ if str(_PLUGIN_ROOT) not in sys.path:
 from core.env import check_environment
 from core.glossary import glossary_impact, snapshot_glossary_state
 from core.qa import check_file
-from core.state import init_book_workspace, plan_work
+from core.state import init_book_workspace, lock_voice_bible, plan_work, set_human_lock, update_unit_state
 
 
 def _emit(payload: dict[str, Any], as_json: bool) -> None:
@@ -65,6 +65,38 @@ def cmd_plan_work(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_update_unit(args: argparse.Namespace) -> int:
+    fields: dict[str, Any] = {}
+    for key in ("status", "title", "mode", "source_file", "output_file", "notes"):
+        val = getattr(args, key, None)
+        if val is not None:
+            fields[key] = val
+    _emit(update_unit_state(args.book_dir, args.unit_id, **fields), args.json)
+    return 0
+
+
+def cmd_lock_unit(args: argparse.Namespace) -> int:
+    _emit(set_human_lock(args.book_dir, args.unit_id, locked=not args.unlock), args.json)
+    return 0
+
+
+def cmd_lock_voice_bible(args: argparse.Namespace) -> int:
+    _emit(lock_voice_bible(args.book_dir, locked=not args.unlock), args.json)
+    return 0
+
+
+def cmd_extract_cover(args: argparse.Namespace) -> int:
+    from core.ingest import extract_epub_cover
+    _emit(extract_epub_cover(args.source, args.out_dir), args.json)
+    return 0
+
+
+def cmd_render_cover(args: argparse.Namespace) -> int:
+    from core.pdf_binder import render_cover_artifact
+    _emit(render_cover_artifact(args.config, out_path=args.out), args.json)
+    return 0
+
+
 def cmd_extract_session(args: argparse.Namespace) -> int:
     from core.ingest import extract_session_packet
     chapters = [int(x.strip()) for x in args.chapters.split(",") if x.strip()] if args.chapters else None
@@ -76,6 +108,7 @@ def cmd_extract_session(args: argparse.Namespace) -> int:
         glossary_path=args.glossary,
         source_out=args.source_out,
         packet_out=args.out,
+        extract_images_dir=args.extract_images_dir,
     )
     _emit(res, args.json)
     return 0
@@ -120,6 +153,7 @@ def cmd_splice_epub(args: argparse.Namespace) -> int:
         toc_translations=toc_map,
         genre=args.genre or "default",
         embed_fonts=not args.no_fonts,
+        cover_image=args.cover_image,
     )
     _emit(res, args.json)
     return 0
@@ -168,6 +202,43 @@ def build_parser() -> argparse.ArgumentParser:
     pw.add_argument("--json", action="store_true")
     pw.set_defaults(func=cmd_plan_work)
 
+    uu = sub.add_parser("update-unit", help="Atomically update a unit in book_state.json and recompute hashes")
+    uu.add_argument("book_dir")
+    uu.add_argument("unit_id")
+    uu.add_argument("--status", default=None)
+    uu.add_argument("--title", default=None)
+    uu.add_argument("--mode", default=None)
+    uu.add_argument("--source-file", default=None)
+    uu.add_argument("--output-file", default=None)
+    uu.add_argument("--notes", default=None)
+    uu.add_argument("--json", action="store_true")
+    uu.set_defaults(func=cmd_update_unit)
+
+    lu = sub.add_parser("lock-unit", help="Toggle human_locked protection on a unit")
+    lu.add_argument("book_dir")
+    lu.add_argument("unit_id")
+    lu.add_argument("--unlock", action="store_true")
+    lu.add_argument("--json", action="store_true")
+    lu.set_defaults(func=cmd_lock_unit)
+
+    lv = sub.add_parser("lock-voice-bible", help="Lock or unlock voice_bible_locked in book_state.json")
+    lv.add_argument("book_dir")
+    lv.add_argument("--unlock", action="store_true")
+    lv.add_argument("--json", action="store_true")
+    lv.set_defaults(func=cmd_lock_voice_bible)
+
+    ec = sub.add_parser("extract-cover", help="Extract original EPUB cover and emit Nano Banana recreation prompts")
+    ec.add_argument("source")
+    ec.add_argument("out_dir")
+    ec.add_argument("--json", action="store_true")
+    ec.set_defaults(func=cmd_extract_cover)
+
+    rc = sub.add_parser("render-cover", help="Render adaptive-contrast HarfBuzz Burmese cover PNG")
+    rc.add_argument("config", help="Path to release_config.yaml")
+    rc.add_argument("--out", default=None, help="Output PNG path (default: assets/cover_final.png)")
+    rc.add_argument("--json", action="store_true")
+    rc.set_defaults(func=cmd_render_cover)
+
     es = sub.add_parser("extract-session", help="Bundle chapters + Voice Bible + active glossary (Mode B)")
     es.add_argument("source")
     es.add_argument("--chapters", default=None, help="Comma-separated chapter indices")
@@ -176,6 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
     es.add_argument("--glossary", default=None)
     es.add_argument("--source-out", default=None)
     es.add_argument("--out", default=None)
+    es.add_argument("--extract-images-dir", default=None)
     es.add_argument("--json", action="store_true")
     es.set_defaults(func=cmd_extract_session)
 
@@ -209,6 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--toc-json", default=None)
     sp.add_argument("--genre", default="default")
     sp.add_argument("--no-fonts", action="store_true")
+    sp.add_argument("--cover-image", default=None, help="Optional recreated cover image PNG/JPG to swap into EPUB")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_splice_epub)
 

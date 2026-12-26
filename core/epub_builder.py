@@ -117,8 +117,15 @@ p.essay {{ margin: 0 0 0.92em 0; }}
 p.signature {{ text-align: right; font-style: italic; font-weight: 700; margin: 1.2em 0 2em 0; color: #4A4640; }}
 figure.diagram {{ text-align: center; margin: 1.1em auto; padding: 0; page-break-inside: avoid; }}
 figure.diagram img {{ max-width: 92%; height: auto; display: inline-block; }}
-ul.md-list {{ margin: 0.4em 0 1em 1.4em; padding: 0; }}
-ul.md-list li {{ margin: 0 0 0.45em 0; }}
+ul.md-list, ol.md-ol {{ margin: 0.45em 0 1em 1.45em; padding: 0; }}
+ul.md-list li, ol.md-ol li {{ margin: 0 0 0.45em 0; }}
+blockquote.md-quote {{ margin: 1em 0.6em; padding: 0.35em 0 0.35em 0.9em; border-left: 2.5px solid {accent_hex}; color: #45403B; font-style: italic; }}
+blockquote.md-quote p {{ margin: 0 0 0.45em 0; }}
+blockquote.md-quote p:last-child {{ margin-bottom: 0; }}
+hr.scene-break {{ width: 3.5em; height: 0; border: 0; border-top: 1px solid #C8BEB4; margin: 1.4em auto; }}
+table.md-table {{ width: 100%; border-collapse: collapse; margin: 1em 0; font-size: 0.92em; page-break-inside: avoid; }}
+table.md-table th, table.md-table td {{ border: 1px solid #D6D3D1; padding: 0.45em 0.6em; text-align: left; vertical-align: top; }}
+table.md-table th {{ background-color: #EFEAE1; font-weight: 700; color: #1E1E1E; }}
 nav ol {{ list-style: none; padding-left: 0; }}
 nav ol ol {{ list-style: none; padding-left: 1.2em; }}
 nav li {{ margin: 0.38em 0; }}
@@ -134,6 +141,10 @@ nav a {{ text-decoration: none; color: #1E1E1E; }}
   .speaker-secondary {{ color: #CBD5E1; }}
   .part-title, h1.major-heading, h2.section-heading, nav a {{ color: #E5E2DC; }}
   p.narrator {{ color: #CFC9BE; border-left-color: #52525B; }}
+  blockquote.md-quote {{ color: #CFC9BE; border-left-color: #D8B4A0; }}
+  hr.scene-break {{ border-top-color: #52525B; }}
+  table.md-table th, table.md-table td {{ border-color: #3F3F46; }}
+  table.md-table th {{ background-color: #27272A; color: #E5E2DC; }}
   .tp-rule, .part-rule, h1.major-heading, h2.section-heading {{ border-color: #D8B4A0; }}
 }}
 """

@@ -145,6 +145,98 @@ class TestPdfEpubRelease(unittest.TestCase):
                 self.assertNotIn("data-epub-src", ch_xml)
                 self.assertIn("<li>ပထမအချက်</li>", ch_xml)
 
+    def test_rich_markdown_and_epub_figure_extraction(self) -> None:
+        import base64
+        from core.ingest import extract_session_packet
+
+        env = check_environment()
+        if not env["ready_for_mode_b"]:
+            self.skipTest("WeasyPrint or Myanmar fonts unavailable")
+
+        png_bytes = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        )
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "rich-book"
+            pdir = bdir / "packets"
+            tdir = bdir / "translated"
+            pdir.mkdir(parents=True)
+            tdir.mkdir(parents=True)
+
+            # Build minimal EPUB with an embedded diagram
+            ep_path = Path(td) / "fig_src.epub"
+            opf = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="u">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="u">urn:uuid:fig1</dc:identifier><dc:title>Fig Book</dc:title><dc:language>en</dc:language></metadata>
+  <manifest>
+    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="img1" href="images/chart.png" media-type="image/png"/>
+  </manifest>
+  <spine><itemref idref="ch1"/></spine>
+</package>"""
+            ch1 = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch1</title></head>
+<body><h1>Chapter 1</h1><p>Before chart.</p><p><img src="images/chart.png" alt="Growth Chart"/></p></body></html>"""
+            container = """<?xml version="1.0" encoding="utf-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>"""
+            with zipfile.ZipFile(ep_path, "w") as zf:
+                zf.writestr(zipfile.ZipInfo("mimetype"), b"application/epub+zip", compress_type=zipfile.ZIP_STORED)
+                zf.writestr("META-INF/container.xml", container)
+                zf.writestr("OEBPS/content.opf", opf)
+                zf.writestr("OEBPS/ch1.xhtml", ch1)
+                zf.writestr("OEBPS/images/chart.png", png_bytes)
+
+            pkt = extract_session_packet(
+                ep_path,
+                chapters=[0],
+                title="Session 1",
+                source_out=pdir / "session_01_source.md",
+                packet_out=pdir / "session_01_packet.md",
+            )
+            self.assertEqual(len(pkt["extracted_images"]), 1)
+            src_md = (pdir / "session_01_source.md").read_text(encoding="utf-8")
+            self.assertIn("![Growth Chart](assets/figures/", src_md)
+            fig_rel = src_md.split("![Growth Chart](")[1].split(")")[0]
+
+            (tdir / "session_01_my.md").write_text(
+                "# အခန်း ၁\n\n"
+                "## အတွေးအမြင် နှိုင်းယှဉ်ချက်\n\n"
+                "> အရေးကြီးဆုံး အချက်မှာ မိမိ၏ လုပ်ဆောင်မှုကို ရွေးချယ်ရဲခြင်း ဖြစ်သည်။\n\n"
+                "1. ပထမ အဆင့်\n"
+                "2. ဒုတိယ အဆင့်\n\n"
+                "* * *\n\n"
+                "| ခေါင်းစဉ် | အဓိပ္ပာယ် |\n"
+                "| :--- | :--- |\n"
+                "| သတ္တိ | ရွေးချယ်ရဲခြင်း |\n\n"
+                f"![Growth Chart]({fig_rel})\n",
+                encoding="utf-8",
+            )
+            cfg_path = bdir / "release_config.yaml"
+            cfg_path.write_text(dumps_yaml({
+                "schema_version": 1,
+                "book": {"title_my": "စာအုပ်အစုံ", "title_en": "Rich Book", "genre": "philosophy"},
+                "theme": {"paper": "cream", "accent": "philosophy", "page_size": "5.5in 8.5in"},
+                "cover": {"background_image": ""},
+                "parts": [{"slug": "s1", "kind": "chapter", "label": "အခန်း (၁)", "theme": "စမ်းသပ်ချက်", "mode": "essay", "files": ["translated/session_01_my.md"]}],
+            }), encoding="utf-8")
+
+            res = bind_release(cfg_path, build_pdf=True, build_epub=True, render_qa=False)
+            self.assertTrue(Path(res["pdf"]["path"]).is_file())
+            self.assertTrue(Path(res["cover_png"]).is_file())
+            epub_path = Path(res["epub"]["output_epub"])
+            validate_epub_archive(epub_path)
+            with zipfile.ZipFile(epub_path, "r") as zf:
+                ch_xml = zf.read("OEBPS/s1.xhtml").decode("utf-8")
+                self.assertIn('<blockquote class="md-quote">', ch_xml)
+                self.assertIn('<ol class="md-ol">', ch_xml)
+                self.assertIn('<hr class="scene-break"/>', ch_xml)
+                self.assertIn('<table class="md-table">', ch_xml)
+                self.assertIn("<th>ခေါင်းစဉ်</th>", ch_xml)
+                self.assertIn("<td>သတ္တိ</td>", ch_xml)
+                self.assertIn('images/diagrams/', ch_xml)
+
 
 if __name__ == "__main__":
     unittest.main()

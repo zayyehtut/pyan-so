@@ -115,6 +115,7 @@ def _read_opf_info(zf: zipfile.ZipFile) -> dict[str, Any]:
     spine_ids: list[str] = []
     ncx_id = ""
     nav_href = ""
+    cover_meta_id = ""
 
     for elem in opf_root.iter():
         lt = local_tag(elem.tag)
@@ -125,6 +126,11 @@ def _read_opf_info(zf: zipfile.ZipFile) -> dict[str, Any]:
             authors.append(txt)
         elif lt == "language" and not language and txt:
             language = txt
+        elif lt == "meta":
+            mname = elem.attrib.get("name", "").strip().lower()
+            mcontent = elem.attrib.get("content", "").strip()
+            if mname == "cover" and mcontent and not cover_meta_id:
+                cover_meta_id = mcontent
         elif lt == "item":
             iid = elem.attrib.get("id", "")
             href = urllib.parse.unquote(elem.attrib.get("href", ""))
@@ -162,6 +168,7 @@ def _read_opf_info(zf: zipfile.ZipFile) -> dict[str, Any]:
         "spine_ids": spine_ids,
         "nav_path": nav_href,
         "ncx_path": ncx_href,
+        "cover_meta_id": cover_meta_id,
     }
 
 
@@ -207,7 +214,202 @@ def _extract_toc_titles(zf: zipfile.ZipFile, opf: dict[str, Any]) -> dict[str, s
     return titles
 
 
-def _xhtml_to_plain_blocks(root: ET.Element) -> tuple[list[str], dict[str, int]]:
+def detect_epub_cover(zf: zipfile.ZipFile, opf: dict[str, Any]) -> dict[str, str] | None:
+    """Detect cover image manifest item in EPUB 3, EPUB 2, or via filename fallback."""
+    namelist = set(zf.namelist())
+    manifest = opf.get("manifest", {})
+
+    # 1. EPUB 3: properties="cover-image"
+    for item in manifest.values():
+        props = item.get("properties", "").split()
+        if "cover-image" in props and item["full_path"] in namelist:
+            return {
+                "id": item["id"],
+                "href": item["href"],
+                "full_path": item["full_path"],
+                "media_type": item["media_type"],
+                "detection_source": "epub3_property",
+            }
+
+    # 2. EPUB 2: <meta name="cover" content="<id>"/>
+    cmid = opf.get("cover_meta_id", "")
+    if cmid and cmid in manifest:
+        item = manifest[cmid]
+        if item["media_type"].startswith("image/") and item["full_path"] in namelist:
+            return {
+                "id": item["id"],
+                "href": item["href"],
+                "full_path": item["full_path"],
+                "media_type": item["media_type"],
+                "detection_source": "epub2_meta",
+            }
+
+    # 3. Heuristic fallback: image item whose id or stem contains "cover"
+    for item in manifest.values():
+        if not item["media_type"].startswith("image/") or item["full_path"] not in namelist:
+            continue
+        stem = Path(item["href"]).stem.lower()
+        if "cover" in item["id"].lower() or "cover" in stem:
+            return {
+                "id": item["id"],
+                "href": item["href"],
+                "full_path": item["full_path"],
+                "media_type": item["media_type"],
+                "detection_source": "heuristic_name",
+            }
+    return None
+
+
+def _image_ext_from_media(media_type: str, fallback_path: str = "") -> str:
+    mt = (media_type or "").lower()
+    if mt == "image/png":
+        return ".png"
+    if mt in ("image/jpeg", "image/jpg"):
+        return ".jpg"
+    if mt == "image/webp":
+        return ".webp"
+    if mt == "image/gif":
+        return ".gif"
+    if mt == "image/svg+xml":
+        return ".svg"
+    ext = Path(fallback_path).suffix.lower()
+    return ext if ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg") else ".jpg"
+
+
+def _probe_cover_image(image_path: Path) -> dict[str, Any]:
+    """Use probed PIL Python to analyze dimensions, dominant colors, and band luminance."""
+    from core.env import find_pil_python
+    import subprocess
+
+    fallback = {
+        "width": 0,
+        "height": 0,
+        "aspect_ratio": 0.667,
+        "dominant_colors": [],
+        "band_luminance": {"top": 128.0, "center": 128.0, "lower_third": 128.0},
+    }
+    pil_py = find_pil_python()
+    if not pil_py:
+        return fallback
+    script = (
+        "import json, sys\n"
+        "from PIL import Image\n"
+        "im = Image.open(sys.argv[1]).convert('RGB')\n"
+        "w, h = im.size\n"
+        "small = im.resize((64, max(1, int(64 * h / max(1, w))))).convert('P', palette=Image.Palette.ADAPTIVE, colors=3)\n"
+        "pal = small.getpalette()\n"
+        "counts = sorted(small.getcolors() or [], reverse=True)[:3]\n"
+        "dom = [f'#{pal[i*3]:02X}{pal[i*3+1]:02X}{pal[i*3+2]:02X}' for _, i in counts if i*3+2 < len(pal)]\n"
+        "gray = im.convert('L')\n"
+        "def band_mean(y0f, y1f):\n"
+        "    x0, x1 = int(w*0.16), max(int(w*0.16)+1, int(w*0.84))\n"
+        "    y0, y1 = int(h*y0f), max(int(h*y0f)+1, int(h*y1f))\n"
+        "    step_x, step_y = max(1, (x1-x0)//32), max(1, (y1-y0)//24)\n"
+        "    vals = [gray.getpixel((x, y)) for y in range(y0, y1, step_y) for x in range(x0, x1, step_x)]\n"
+        "    return round(sum(vals)/len(vals), 1) if vals else 128.0\n"
+        "print(json.dumps({\n"
+        "  'width': w, 'height': h, 'aspect_ratio': round(w/max(1,h), 3),\n"
+        "  'dominant_colors': dom,\n"
+        "  'band_luminance': {'top': band_mean(0.12, 0.42), 'center': band_mean(0.30, 0.68), 'lower_third': band_mean(0.56, 0.88)}\n"
+        "}))\n"
+    )
+    try:
+        out = subprocess.check_output([pil_py, "-c", script, str(image_path)], text=True, timeout=12)
+        return json.loads(out.strip().splitlines()[-1])
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return fallback
+
+
+def extract_epub_cover(epub_path: str | Path, out_dir: str | Path) -> dict[str, Any]:
+    """Extract original EPUB cover image and emit a textless Nano Banana recreation brief."""
+    ep = Path(epub_path)
+    if not ep.is_file():
+        raise FileNotFoundError(f"Source EPUB not found: {ep}")
+    od = Path(out_dir)
+    od.mkdir(parents=True, exist_ok=True)
+
+    with zipfile.ZipFile(ep, "r") as zf:
+        opf = _read_opf_info(zf)
+        cover_info = detect_epub_cover(zf, opf)
+        title = opf.get("title", "Untitled")
+        author = opf.get("author", "")
+        if not cover_info:
+            return {
+                "found": False,
+                "source_epub": str(ep),
+                "cover_path": "",
+                "title": title,
+                "author": author,
+                "recreation_brief": {
+                    "recommended_aspect_ratio": "2:3",
+                    "faithful_prompt": "",
+                    "reimagined_prompt": (
+                        f"Textless editorial book cover illustration for '{title}'"
+                        + (f" inspired by {author}" if author else "")
+                        + ". Modern sharp minimal literary press aesthetic, generous clean open space "
+                        "for title typography, crisp matte paper texture, NO text, NO letters, NO words, NO watermarks."
+                    ),
+                },
+            }
+
+        raw_bytes = zf.read(cover_info["full_path"])
+        ext = _image_ext_from_media(cover_info["media_type"], cover_info["full_path"])
+        dest = od / f"original_cover{ext}"
+        dest.write_bytes(raw_bytes)
+
+    analysis = _probe_cover_image(dest)
+    ar = float(analysis.get("aspect_ratio", 0.667) or 0.667)
+    rec_ar = "3:4" if ar > 0.72 else "2:3"
+    dom = analysis.get("dominant_colors") or []
+    palette_hint = f" Harmonized around {', '.join(dom)}." if dom else ""
+    lum = analysis.get("band_luminance") or {}
+    quietest_band = "center"
+    if lum:
+        # Prefer dark clean space or bright clean space near typical cover title placement
+        quietest_band = max(lum, key=lambda k: abs(float(lum[k]) - 128.0))
+    zone_label = {"top": "upper third", "center": "center", "lower_third": "lower third"}.get(quietest_band, "center")
+
+    faithful_prompt = (
+        f"Using the attached original book cover as a visual reference, faithfully recreate its core "
+        f"illustration motif, mood, composition, lighting, and color palette as a fresh, high-resolution, "
+        f"COMPLETELY TEXTLESS book cover background.{palette_hint} "
+        f"Remove EVERY word, title, author name, badge, logo, spine mark, and letter completely. "
+        f"Keep the {zone_label} clean, uncluttered, and open as a calm negative-space zone for vector "
+        f"Burmese typography overlay. Print-ready literary edition art, NO text, NO letters, NO watermarks."
+    )
+    reimagined_prompt = (
+        f"Inspired loosely by the mood and color palette of the attached cover for '{title}'"
+        + (f" ({author})" if author else "")
+        + f", design a bold, modern, sharp, minimal editorial book cover illustration in the spirit of "
+        f"a contemporary literary press.{palette_hint} "
+        f"Leave a clean, uncluttered open area in the {zone_label} for vector Burmese typography overlay. "
+        f"Tactile fine-art paper finish, strictly COMPLETELY TEXTLESS — NO text, NO letters, NO numbers, NO watermarks."
+    )
+    return {
+        "found": True,
+        "source_epub": str(ep),
+        "cover_path": str(dest),
+        "archive_path": cover_info["full_path"],
+        "media_type": cover_info["media_type"],
+        "detection_source": cover_info["detection_source"],
+        "title": title,
+        "author": author,
+        "analysis": analysis,
+        "recreation_brief": {
+            "image_paths": [str(dest)],
+            "recommended_aspect_ratio": rec_ar,
+            "suggested_overlay_mode": "centered" if quietest_band == "center" else quietest_band,
+            "faithful_prompt": faithful_prompt,
+            "reimagined_prompt": reimagined_prompt,
+        },
+    }
+
+
+def _xhtml_to_plain_blocks(
+    root: ET.Element,
+    *,
+    image_extractor: Any | None = None,
+) -> tuple[list[str], dict[str, int]]:
     """Extract clean readable paragraphs & complexity metrics from XHTML."""
     body = None
     for el in root.iter():
@@ -237,12 +439,41 @@ def _xhtml_to_plain_blocks(root: ET.Element) -> tuple[list[str], dict[str, int]]
 
     def _walk(node: ET.Element) -> None:
         lt = local_tag(node.tag)
-        if lt in SKIP_TAGS:
+        if lt in ("script", "style", "code", "pre", "math", "noscript"):
+            return
+        if lt == "svg" and image_extractor is None:
+            return
+        if lt in ("img", "image") and image_extractor is not None:
+            src = (
+                node.attrib.get("src")
+                or node.attrib.get(f"{{{XLINK_NS}}}href")
+                or node.attrib.get("href")
+                or ""
+            ).strip()
+            alt = re.sub(r"\s+", " ", node.attrib.get("alt", "")).strip() or "Illustration"
+            if src:
+                md_line = image_extractor(src, alt)
+                if md_line:
+                    blocks.append(md_line)
             return
         if lt in ("p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "figcaption"):
             # Avoid duplicating nested block paragraphs inside blockquote
             has_child_block = any(local_tag(c.tag) in ("p", "blockquote", "ul", "ol", "h1", "h2", "h3") for c in node)
             if not has_child_block:
+                if image_extractor is not None:
+                    for img_el in node.iter():
+                        if local_tag(img_el.tag) in ("img", "image"):
+                            src = (
+                                img_el.attrib.get("src")
+                                or img_el.attrib.get(f"{{{XLINK_NS}}}href")
+                                or img_el.attrib.get("href")
+                                or ""
+                            ).strip()
+                            alt = re.sub(r"\s+", " ", img_el.attrib.get("alt", "")).strip() or "Illustration"
+                            if src:
+                                md_line = image_extractor(src, alt)
+                                if md_line:
+                                    blocks.append(md_line)
                 txt = re.sub(r"\s+", " ", "".join(node.itertext())).strip()
                 if txt:
                     if lt.startswith("h") and len(lt) == 2 and lt[1].isdigit():
@@ -323,6 +554,8 @@ def _inspect_markdown_or_txt(path: Path) -> dict[str, Any]:
         "title": chapters[0]["title"] if chapters else path.stem,
         "author": "",
         "language": "en",
+        "has_cover": False,
+        "cover_href": "",
         "total_entries": len(chapters),
         "total_words": total_words,
         "metrics": {"images": sum(c["images"] for c in chapters), "tables": sum(c["tables"] for c in chapters), "footnotes": 0, "dialogue_turns": total_turns},
@@ -343,6 +576,7 @@ def inspect_book(source_path: str | Path) -> dict[str, Any]:
 
     with zipfile.ZipFile(p, "r") as zf:
         opf = _read_opf_info(zf)
+        cover_info = detect_epub_cover(zf, opf)
         toc_titles = _extract_toc_titles(zf, opf)
         namelist = set(zf.namelist())
         chapters: list[dict[str, Any]] = []
@@ -417,6 +651,8 @@ def inspect_book(source_path: str | Path) -> dict[str, Any]:
         "title": opf["title"],
         "author": opf["author"],
         "language": opf["language"],
+        "has_cover": bool(cover_info),
+        "cover_href": cover_info["full_path"] if cover_info else "",
         "total_entries": len(chapters),
         "total_words": tot_words,
         "metrics": {
@@ -441,10 +677,12 @@ def extract_session_packet(
     glossary_path: str | Path | None = None,
     source_out: str | Path | None = None,
     packet_out: str | Path | None = None,
+    extract_images_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Bundle selected chapters + Voice Bible + active typed glossary into a Mode B packet."""
     p = Path(source_path)
     chunks: list[str] = []
+    extracted_images: list[str] = []
     if p.suffix.lower() in (".md", ".markdown", ".txt"):
         raw = p.read_text(encoding="utf-8")
         sections = [s.strip() for s in re.split(r"(?=^#{1,2}\s+\S)", raw, flags=re.MULTILINE) if s.strip()]
@@ -453,18 +691,66 @@ def extract_session_packet(
             if 0 <= idx < len(sections):
                 chunks.append(sections[idx])
     else:
+        img_dir: Path | None = None
+        rel_base: Path | None = None
+        if extract_images_dir:
+            img_dir = Path(extract_images_dir).resolve()
+            rel_base = img_dir.parent
+        elif source_out:
+            so_res = Path(source_out).resolve()
+            if so_res.parent.name == "packets":
+                book_root = so_res.parent.parent
+                img_dir = book_root / "assets" / "figures"
+                rel_base = book_root
+
+        seen_imgs: dict[str, str] = {}
         with zipfile.ZipFile(p, "r") as zf:
             opf = _read_opf_info(zf)
+            namelist = set(zf.namelist())
             chosen = chapters if chapters is not None else list(range(len(opf["spine_ids"])))
             for idx in chosen:
-                if 0 <= idx < len(opf["spine_ids"]):
-                    sid = opf["spine_ids"][idx]
-                    item = opf["manifest"].get(sid)
-                    if item and item["full_path"] in zf.namelist():
-                        root = parse_xml_bytes(zf.read(item["full_path"]))
-                        blocks, _ = _xhtml_to_plain_blocks(root)
-                        if blocks:
-                            chunks.append("\n\n".join(blocks))
+                if not (0 <= idx < len(opf["spine_ids"])):
+                    continue
+                sid = opf["spine_ids"][idx]
+                item = opf["manifest"].get(sid)
+                if not item or item["full_path"] not in namelist:
+                    continue
+                xhtml_path = item["full_path"]
+                xhtml_dir = posixpath.dirname(xhtml_path)
+
+                def _make_extractor(cur_dir: str, cur_idx: int):
+                    if img_dir is None:
+                        return None
+
+                    def _extract(src: str, alt: str) -> str:
+                        if src.startswith(("http://", "https://", "data:")):
+                            return ""
+                        clean_src = urllib.parse.unquote(src.split("#", 1)[0])
+                        arc = posixpath.normpath(posixpath.join(cur_dir, clean_src)) if cur_dir else posixpath.normpath(clean_src)
+                        if arc not in namelist:
+                            return ""
+                        if arc not in seen_imgs:
+                            img_dir.mkdir(parents=True, exist_ok=True)
+                            raw_name = Path(arc).name
+                            safe_stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(raw_name).stem).strip("_") or f"fig_{len(seen_imgs)+1:02d}"
+                            ext = Path(raw_name).suffix.lower() or ".png"
+                            out_name = f"{cur_idx:02d}_{len(seen_imgs)+1:02d}_{safe_stem}{ext}"
+                            dest = img_dir / out_name
+                            dest.write_bytes(zf.read(arc))
+                            extracted_images.append(str(dest))
+                            if rel_base is not None:
+                                seen_imgs[arc] = dest.relative_to(rel_base).as_posix()
+                            else:
+                                seen_imgs[arc] = str(dest)
+                        safe_alt = alt.replace("[", "").replace("]", "")
+                        return f"![{safe_alt}]({seen_imgs[arc]})"
+
+                    return _extract
+
+                root = parse_xml_bytes(zf.read(xhtml_path))
+                blocks, _ = _xhtml_to_plain_blocks(root, image_extractor=_make_extractor(xhtml_dir, idx))
+                if blocks:
+                    chunks.append("\n\n".join(blocks))
 
     src_text = f"# {title}\n\n" + "\n\n---\n\n".join(chunks) + "\n"
     if source_out:
@@ -498,6 +784,7 @@ def extract_session_packet(
         "source_words": len(re.findall(r"\S+", src_text)),
         "source_sha256": sha256_text(src_text),
         "active_glossary_count": len(active_entries),
+        "extracted_images": extracted_images,
         "source_out": str(source_out) if source_out else "",
         "packet_out": str(packet_out) if packet_out else "",
     }

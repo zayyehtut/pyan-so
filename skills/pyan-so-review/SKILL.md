@@ -28,4 +28,4 @@ Mechanical linters (`pyanso_check_burmese`) verify script integrity and counts, 
 2. Record concrete defects with exact line/segment IDs, original English snippet, current Burmese, and proposed micro-edit.
 3. **Skip `human_locked` units** unless the user explicitly approves editing them.
 4. Apply **minimal surgical edits** directly verified against the source — never rewrite clean passages gratuitously.
-5. Re-run `pyanso_check_burmese` (`in_place: true`) on every edited file and confirm `status: "pass"`.
+5. Re-run `pyanso_check_burmese` (`in_place: true`) on every edited file (CLI: `pyan-so check-burmese <file> --source <src> --glossary books/<slug>/glossary.yaml --in-place --json`) and confirm `status: "pass"`. Update status via `pyanso_update_unit` (`status: "reviewed"`).
