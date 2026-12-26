@@ -22,7 +22,7 @@ from core.env import check_environment
 from core.epub_splicer import splice_epub
 from core.glossary import glossary_impact, snapshot_glossary_state
 from core.ingest import extract_epub_cover, extract_epub_segments, extract_session_packet, inspect_book
-from core.pdf_binder import bind_release, render_cover_artifact
+from core.pdf_binder import bind_release
 from core.qa import check_file
 from core.state import init_book_workspace, lock_voice_bible, plan_work, set_human_lock, update_unit_state
 
@@ -121,7 +121,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "pyanso_extract_cover",
-        "description": "Detect and extract the original EPUB cover image and return luminance/palette analysis plus textless Nano Banana recreation prompts.",
+        "description": "Detect and extract the original EPUB cover image to embed as-is in Mode B PDF/EPUB releases.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -129,18 +129,6 @@ TOOLS: list[dict[str, Any]] = [
                 "out_dir": {"type": "string", "description": "Directory to save original_cover.<ext>."},
             },
             "required": ["source_path", "out_dir"],
-        },
-    },
-    {
-        "name": "pyanso_render_cover",
-        "description": "Render an adaptive-contrast HarfBuzz Burmese cover PNG (assets/cover_final.png by default) for visual QA and reuse in Mode A/B.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "config_path": {"type": "string", "description": "Path to release_config.yaml."},
-                "out_path": {"type": "string", "description": "Optional output PNG path."},
-            },
-            "required": ["config_path"],
         },
     },
     {
@@ -267,8 +255,6 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return lock_voice_bible(args["book_dir"], bool(args.get("locked", True)))
     if name == "pyanso_extract_cover":
         return extract_epub_cover(args["source_path"], args["out_dir"])
-    if name == "pyanso_render_cover":
-        return render_cover_artifact(args["config_path"], out_path=args.get("out_path"))
     if name == "pyanso_extract_session":
         return extract_session_packet(
             args["source_path"],

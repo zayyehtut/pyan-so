@@ -31,9 +31,5 @@ Production rules distilled from building and visually inspecting a 276-page prin
 2. **Thin `<div>` horizontal rules render as thick grey blocks:** Use `<hr style="height: 0; border: 0; border-top: 0.6pt solid #CFC9BE;" />` instead of `<div style="height: 0.6pt">`.
 3. **CSS `inset: 0` is unsupported in WeasyPrint 61.1:** Use explicit `top`, `left`, `width`, `height`.
 4. **Interpreter splits (`pyenv` vs `/usr/bin/python3`):** Let `core.env.find_weasyprint_python()` auto-probe and run WeasyPrint via subprocess when needed.
-5. **AI image generators garble Myanmar script:** Generate **textless** cover backgrounds (using `pyanso_extract_cover` + Antigravity Nano Banana `generate_image`), analyze zone luminance/clutter via PIL (`_analyze_cover_surface`), and composite HarfBuzz vector Burmese text in WeasyPrint via `pyanso_render_cover` (`assets/cover_final.png`).
-   - **Light Ink Theme** (`luminance < 135`, dark covers): `#FAF8F4` title/author, `#E5E0D8` subtitle, `#E8C99B` warm gold accent/rule/imprint.
-   - **Dark Ink Theme** (`luminance >= 135`, light covers): `#1E1E1E` title/author, `#4A4640` subtitle, genre accent rule/imprint.
-   - **Scrim:** `auto` applies a soft translucent dark (`rgba(16,16,18,0.52)`) or cream (`rgba(249,246,240,0.72)`) panel only when luminance std-dev indicates busy artwork; override with `cover.scrim: none|dark|light`.
-   - **Imprint:** Front-cover `ပြန်ဆို` mark is subtle and ON by default (`cover.show_imprint: false` hides it on recreated covers).
+5. **Original covers as-is (zero AI overhead):** Extract the source EPUB's cover with `pyanso_extract_cover` and set `cover.image: assets/original_cover.<ext>` in `release_config.yaml` to embed it untouched in Mode B PDF/EPUB (Mode A preserves it natively). For coverless books, leave `cover.image: ""` to render the minimal typographic `ပြန်ဆို` framed cover (`cover.show_imprint: false` hides the front imprint).
 6. **Mandatory `pdftoppm` inspection:** Always render cover, title, copyright, TOC, opener, body spread, and final page at 140–150 DPI and view them with `view_file` to catch 1–2 line orphan page spills.

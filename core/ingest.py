@@ -276,52 +276,8 @@ def _image_ext_from_media(media_type: str, fallback_path: str = "") -> str:
     return ext if ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg") else ".jpg"
 
 
-def _probe_cover_image(image_path: Path) -> dict[str, Any]:
-    """Use probed PIL Python to analyze dimensions, dominant colors, and band luminance."""
-    from core.env import find_pil_python
-    import subprocess
-
-    fallback = {
-        "width": 0,
-        "height": 0,
-        "aspect_ratio": 0.667,
-        "dominant_colors": [],
-        "band_luminance": {"top": 128.0, "center": 128.0, "lower_third": 128.0},
-    }
-    pil_py = find_pil_python()
-    if not pil_py:
-        return fallback
-    script = (
-        "import json, sys\n"
-        "from PIL import Image\n"
-        "im = Image.open(sys.argv[1]).convert('RGB')\n"
-        "w, h = im.size\n"
-        "small = im.resize((64, max(1, int(64 * h / max(1, w))))).convert('P', palette=Image.Palette.ADAPTIVE, colors=3)\n"
-        "pal = small.getpalette()\n"
-        "counts = sorted(small.getcolors() or [], reverse=True)[:3]\n"
-        "dom = [f'#{pal[i*3]:02X}{pal[i*3+1]:02X}{pal[i*3+2]:02X}' for _, i in counts if i*3+2 < len(pal)]\n"
-        "gray = im.convert('L')\n"
-        "def band_mean(y0f, y1f):\n"
-        "    x0, x1 = int(w*0.16), max(int(w*0.16)+1, int(w*0.84))\n"
-        "    y0, y1 = int(h*y0f), max(int(h*y0f)+1, int(h*y1f))\n"
-        "    step_x, step_y = max(1, (x1-x0)//32), max(1, (y1-y0)//24)\n"
-        "    vals = [gray.getpixel((x, y)) for y in range(y0, y1, step_y) for x in range(x0, x1, step_x)]\n"
-        "    return round(sum(vals)/len(vals), 1) if vals else 128.0\n"
-        "print(json.dumps({\n"
-        "  'width': w, 'height': h, 'aspect_ratio': round(w/max(1,h), 3),\n"
-        "  'dominant_colors': dom,\n"
-        "  'band_luminance': {'top': band_mean(0.12, 0.42), 'center': band_mean(0.30, 0.68), 'lower_third': band_mean(0.56, 0.88)}\n"
-        "}))\n"
-    )
-    try:
-        out = subprocess.check_output([pil_py, "-c", script, str(image_path)], text=True, timeout=12)
-        return json.loads(out.strip().splitlines()[-1])
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
-        return fallback
-
-
 def extract_epub_cover(epub_path: str | Path, out_dir: str | Path) -> dict[str, Any]:
-    """Extract original EPUB cover image and emit a textless Nano Banana recreation brief."""
+    """Extract the original EPUB cover image to embed as-is in Mode B PDF/EPUB releases."""
     ep = Path(epub_path)
     if not ep.is_file():
         raise FileNotFoundError(f"Source EPUB not found: {ep}")
@@ -340,16 +296,6 @@ def extract_epub_cover(epub_path: str | Path, out_dir: str | Path) -> dict[str, 
                 "cover_path": "",
                 "title": title,
                 "author": author,
-                "recreation_brief": {
-                    "recommended_aspect_ratio": "2:3",
-                    "faithful_prompt": "",
-                    "reimagined_prompt": (
-                        f"Textless editorial book cover illustration for '{title}'"
-                        + (f" inspired by {author}" if author else "")
-                        + ". Modern sharp minimal literary press aesthetic, generous clean open space "
-                        "for title typography, crisp matte paper texture, NO text, NO letters, NO words, NO watermarks."
-                    ),
-                },
             }
 
         raw_bytes = zf.read(cover_info["full_path"])
@@ -357,34 +303,6 @@ def extract_epub_cover(epub_path: str | Path, out_dir: str | Path) -> dict[str, 
         dest = od / f"original_cover{ext}"
         dest.write_bytes(raw_bytes)
 
-    analysis = _probe_cover_image(dest)
-    ar = float(analysis.get("aspect_ratio", 0.667) or 0.667)
-    rec_ar = "3:4" if ar > 0.72 else "2:3"
-    dom = analysis.get("dominant_colors") or []
-    palette_hint = f" Harmonized around {', '.join(dom)}." if dom else ""
-    lum = analysis.get("band_luminance") or {}
-    quietest_band = "center"
-    if lum:
-        # Prefer dark clean space or bright clean space near typical cover title placement
-        quietest_band = max(lum, key=lambda k: abs(float(lum[k]) - 128.0))
-    zone_label = {"top": "upper third", "center": "center", "lower_third": "lower third"}.get(quietest_band, "center")
-
-    faithful_prompt = (
-        f"Using the attached original book cover as a visual reference, faithfully recreate its core "
-        f"illustration motif, mood, composition, lighting, and color palette as a fresh, high-resolution, "
-        f"COMPLETELY TEXTLESS book cover background.{palette_hint} "
-        f"Remove EVERY word, title, author name, badge, logo, spine mark, and letter completely. "
-        f"Keep the {zone_label} clean, uncluttered, and open as a calm negative-space zone for vector "
-        f"Burmese typography overlay. Print-ready literary edition art, NO text, NO letters, NO watermarks."
-    )
-    reimagined_prompt = (
-        f"Inspired loosely by the mood and color palette of the attached cover for '{title}'"
-        + (f" ({author})" if author else "")
-        + f", design a bold, modern, sharp, minimal editorial book cover illustration in the spirit of "
-        f"a contemporary literary press.{palette_hint} "
-        f"Leave a clean, uncluttered open area in the {zone_label} for vector Burmese typography overlay. "
-        f"Tactile fine-art paper finish, strictly COMPLETELY TEXTLESS — NO text, NO letters, NO numbers, NO watermarks."
-    )
     return {
         "found": True,
         "source_epub": str(ep),
@@ -394,14 +312,6 @@ def extract_epub_cover(epub_path: str | Path, out_dir: str | Path) -> dict[str, 
         "detection_source": cover_info["detection_source"],
         "title": title,
         "author": author,
-        "analysis": analysis,
-        "recreation_brief": {
-            "image_paths": [str(dest)],
-            "recommended_aspect_ratio": rec_ar,
-            "suggested_overlay_mode": "centered" if quietest_band == "center" else quietest_band,
-            "faithful_prompt": faithful_prompt,
-            "reimagined_prompt": reimagined_prompt,
-        },
     }
 
 

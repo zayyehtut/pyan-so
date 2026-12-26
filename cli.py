@@ -91,12 +91,6 @@ def cmd_extract_cover(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_render_cover(args: argparse.Namespace) -> int:
-    from core.pdf_binder import render_cover_artifact
-    _emit(render_cover_artifact(args.config, out_path=args.out), args.json)
-    return 0
-
-
 def cmd_extract_session(args: argparse.Namespace) -> int:
     from core.ingest import extract_session_packet
     chapters = [int(x.strip()) for x in args.chapters.split(",") if x.strip()] if args.chapters else None
@@ -227,17 +221,11 @@ def build_parser() -> argparse.ArgumentParser:
     lv.add_argument("--json", action="store_true")
     lv.set_defaults(func=cmd_lock_voice_bible)
 
-    ec = sub.add_parser("extract-cover", help="Extract original EPUB cover and emit Nano Banana recreation prompts")
+    ec = sub.add_parser("extract-cover", help="Extract original EPUB cover image to embed as-is in Mode B releases")
     ec.add_argument("source")
     ec.add_argument("out_dir")
     ec.add_argument("--json", action="store_true")
     ec.set_defaults(func=cmd_extract_cover)
-
-    rc = sub.add_parser("render-cover", help="Render adaptive-contrast HarfBuzz Burmese cover PNG")
-    rc.add_argument("config", help="Path to release_config.yaml")
-    rc.add_argument("--out", default=None, help="Output PNG path (default: assets/cover_final.png)")
-    rc.add_argument("--json", action="store_true")
-    rc.set_defaults(func=cmd_render_cover)
 
     es = sub.add_parser("extract-session", help="Bundle chapters + Voice Bible + active glossary (Mode B)")
     es.add_argument("source")

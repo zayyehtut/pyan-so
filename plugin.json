@@ -3,7 +3,7 @@
   "name": "pyan-so",
   "displayName": "ပြန်ဆို (Pyan So)",
   "version": "1.1.0",
-  "description": "Burmese literary book translation & publishing studio — voice-first calibration, two-pass editorial polish, hybrid Nano Banana + HarfBuzz cover recreation, lossless XHTML EPUB splicing, and print-grade Burmese PDF/EPUB 3 binding.",
+  "description": "Burmese literary book translation & publishing studio — voice-first calibration, two-pass editorial polish, lossless XHTML EPUB splicing, and print-grade Burmese PDF/EPUB 3 binding.",
   "logo": "assets/logo.png",
   "repository": "https://github.com/zayyehtut/pyan-so",
   "homepage": "https://zayyehtut.github.io/pyan-so/",
@@ -11,7 +11,7 @@
   "suggestedPrompts": [
     "Inspect this EPUB and propose two Burmese voice calibration samples",
     "Resume translating the remaining sessions of my current book",
-    "Recreate this book's cover with Nano Banana and add crisp Burmese typography",
+    "Run adversarial Burmese editorial review on my translated chapters",
     "Publish my translated book as a print-grade Pyan So PDF and clean EPUB 3",
     "Splice my Burmese translation back into the original illustrated EPUB"
   ],

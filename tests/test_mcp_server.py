@@ -44,11 +44,11 @@ class TestMcpServer(unittest.TestCase):
 
             tlist = self._send(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
             names = [t["name"] for t in tlist["result"]["tools"]]
-            self.assertEqual(len(names), 15)
+            self.assertEqual(len(names), 14)
             for expected in (
                 "pyanso_doctor", "pyanso_inspect", "pyanso_init_book", "pyanso_plan_work",
                 "pyanso_update_unit", "pyanso_lock_unit", "pyanso_lock_voice_bible",
-                "pyanso_extract_cover", "pyanso_render_cover",
+                "pyanso_extract_cover",
                 "pyanso_extract_session", "pyanso_extract_segments", "pyanso_check_burmese",
                 "pyanso_glossary_impact", "pyanso_splice_epub", "pyanso_bind_release",
             ):

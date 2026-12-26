@@ -149,11 +149,8 @@ def _default_release_config(title_en: str, author_en: str, genre: str = "default
             "page_size": "5.5in 8.5in",
         },
         "cover": {
-            "background_image": "",
-            "overlay_mode": "auto_pil",  # auto_pil | top | centered | lower_third
-            "text_theme": "auto",        # auto | light | dark
-            "scrim": "auto",             # auto | dark | light | none
-            "show_imprint": True,
+            "image": "",         # Path to extracted original cover image (embedded as-is, no text overlay); empty -> minimal typographic fallback
+            "show_imprint": True,  # Shown on minimal typographic fallback cover when no cover image is set
         },
         "parts": [],
         "exclude_from_release": [

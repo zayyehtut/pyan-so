@@ -20,7 +20,7 @@
 
 ---
 
-**`ပြန်ဆို (pyan-so)`** `v1.1.0` is an open-source, **strictly Burmese-only** book translation and publishing studio for AI coding agents (**Antigravity**, **Claude Code**, **Cursor**, **Codex**, and any `npx skills`-compatible agent). Unlike literal machine-like translation (*ဘာသာပြန်*), **ပြန်ဆို** combines voice-first editorial calibration, anti-Goodhart technical QA, hybrid Nano Banana + HarfBuzz cover recreation, lossless EPUB XHTML splicing, and print-grade Burmese typography.
+**`ပြန်ဆို (pyan-so)`** `v1.1.0` is an open-source, **strictly Burmese-only** book translation and publishing studio for AI coding agents (**Antigravity**, **Claude Code**, **Cursor**, **Codex**, and any `npx skills`-compatible agent). Unlike literal machine-like translation (*ဘာသာပြန်*), **ပြန်ဆို** combines voice-first editorial calibration, anti-Goodhart technical QA, lossless EPUB XHTML splicing, and print-grade Burmese typography.
 
 ---
 
@@ -54,10 +54,10 @@ Full step-by-step instructions and safety rules live in [`INSTALL.md`](INSTALL.m
 - **Two-Pass Editorial Craft & Atomic State (`pyan-so-translate`):** Resumable `book_state.json` checkpoints with SHA-256 manual-edit detection (`update-unit`, `lock-unit`), sequential runs for short works (`<= 3` sessions), wave-based parallel subagents for full books, typed `glossary.yaml`, and glossary-change impact tracking.
 - **Adversarial Editorial Review (`pyan-so-review`):** Independent critic catching polarity flips, cross-chapter callback drift, omissions, and voice bleed using source-verified micro-edits only.
 - **Dual Publishing Modes (`pyan-so-publish`):**
-  - **Mode A — Lossless Original-XHTML EPUB Splice:** Preserves original images, tables, footnotes, SVGs, and internal links via JSON segment contracts (`[[t:N]]`/`[[void:N]]`), embedded Myanmar fonts, strict XML/link validation, and optional cover image replacement.
+  - **Mode A — Lossless Original-XHTML EPUB Splice:** Preserves original images, tables, footnotes, SVGs, internal links, and original cover via JSON segment contracts (`[[t:N]]`/`[[void:N]]`), embedded Myanmar fonts, and strict XML/link validation.
   - **Mode B — Print-Grade Pyan So PDF & Clean EPUB 3:** Warm Cream `#F9F6F0` / Deep Charcoal `#1E1E1E` press palette (Dark Mode `#161618` / `#E5E2DC` in EPUB), genre accents, `Noto Sans Myanmar` Regular body + `Noto Serif Myanmar` Bold headings, rich Markdown (`>`, ordered lists, `---` / `* * *` scene breaks, GFM pipe tables), automatic EPUB inline figure extraction, 2-pass WeasyPrint Myanmar-digit TOC, and `pdftoppm` visual QA.
-- **Hybrid Book Cover Recreation (Antigravity + HarfBuzz):** Never asks an image model to spell Burmese script. Generates textless artwork via Antigravity Nano Banana (`generate_image`) and composites crisp HarfBuzz-shaped Burmese titles with adaptive light/dark ink, smart scrim, and a toggleable `ပြန်ဆို` imprint (`cover.show_imprint: false`). Includes a per-book 3-choice gate (Faithful Recreation / Reimagined Pyan So / Minimal Typographic fallback for non-Antigravity agents).
-- **Zero-Dependency Core + 15 MCP Tools + Hooks:** 100% Python 3.10+ stdlib across `core/`, `mcp/server.py`, `hooks/`, `cli.py`, and `install.py` — works cleanly even when `pyenv`/venv splits apt/brew-installed `weasyprint` from shell `python3`.
+- **Original Cover Pass-Through (Zero AI Tokens):** Mode A preserves the original EPUB cover untouched natively. Mode B extracts the original cover with `extract-cover` and embeds it as-is (`cover.image` in `release_config.yaml`), falling back cleanly to a minimal typographic `ပြန်ဆို` framed cover for coverless books (`cover.show_imprint: false`).
+- **Zero-Dependency Core + 14 MCP Tools + Hooks:** 100% Python 3.10+ stdlib across `core/`, `mcp/server.py`, `hooks/`, `cli.py`, and `install.py` — works cleanly even when `pyenv`/venv splits apt/brew-installed `weasyprint` from shell `python3`.
 
 ---
 
@@ -67,12 +67,12 @@ Full step-by-step instructions and safety rules live in [`INSTALL.md`](INSTALL.m
 pyan-so/
 ├── plugin.json            # Native Antigravity plugin manifest (v1.1.0)
 ├── hooks.json             # Plugin-root lifecycle hooks (camelCase protojson)
-├── mcp_config.json        # Local stdio MCP server config (15 tools)
+├── mcp_config.json        # Local stdio MCP server config (14 tools)
 ├── .claude-plugin/        # Claude Code plugin & marketplace manifests
 ├── .mcp.json              # Portable MCP server config (Claude Code / Cursor)
 ├── pyproject.toml         # Zero-dependency package & CLI entrypoints
 ├── install.py             # Confirm-first cross-agent installer (--dry-run)
-├── cli.py                 # Standalone CLI mirroring all 15 MCP tools
+├── cli.py                 # Standalone CLI mirroring all 14 MCP tools
 ├── INSTALL.md             # Safe agent installation runbook
 ├── BRAND.md               # Literary Press Serif brand guidelines & palette
 ├── assets/
@@ -82,9 +82,9 @@ pyan-so/
 ├── rules/AGENTS.md        # Always-on Burmese invariants (<5 KB)
 ├── skills/                # 4 progressive-disclosure skills + 3 references
 ├── core/                  # 100% Python 3.10+ stdlib engine
-├── mcp/server.py          # Stdio JSON-RPC 2.0 MCP server (15 pyanso_* tools)
+├── mcp/server.py          # Stdio JSON-RPC 2.0 MCP server (14 pyanso_* tools)
 ├── hooks/                 # guard_human_lock, post_write_qa, workspace_context
-└── tests/                 # Full unit + E2E test suite (27 tests)
+└── tests/                 # Full unit + E2E test suite
 ```
 
 ---
@@ -96,16 +96,15 @@ python3 cli.py doctor --json
 python3 cli.py inspect path/to/book.epub --json
 python3 cli.py init-book books/my-book --title "Book Title" --author "Author Name" --source path/to/book.epub --json
 python3 cli.py plan-work books/my-book --json
-python3 cli.py extract-cover path/to/book.epub --out-dir books/my-book/assets/cover --json
+python3 cli.py extract-cover path/to/book.epub books/my-book/assets --json
 python3 cli.py check-burmese books/my-book/translated/session_01_my.md --source books/my-book/packets/session_01_source.md --glossary books/my-book/glossary.yaml --in-place --json
-python3 cli.py render-cover books/my-book/release_config.yaml --json
 python3 cli.py bind-release books/my-book/release_config.yaml --qa-pngs --json
 ```
 
 ## Requirements (Optional for Mode B PDF)
 
 - **Core, Mode A (EPUB splice) & Clean EPUB 3:** Python 3.10+ stdlib only.
-- **Mode B (Print-Grade PDF, Cover Rendering & Visual QA):** `weasyprint`, `poppler-utils` (`pdftoppm`), `fonts-noto-core`, `fonts-sil-padauk`, and optionally `pillow` (`PIL`).
+- **Mode B (Print-Grade PDF & Visual QA):** `weasyprint`, `poppler-utils` (`pdftoppm`), `fonts-noto-core`, and `fonts-sil-padauk`.
 
 ## Running Tests
 

@@ -91,10 +91,9 @@ Two ownable ink tones anchored by warm editorial paper surfaces — designed to 
 
 ## 6. Book Cover & Colophon Usage
 
-- **Front-Cover Imprint:** On generated Mode B and spliced covers, the subtle **`ပြန်ဆို`** imprint appears by default (toggle off per book via `cover.show_imprint: false` in `release_config.yaml`).
-- **Adaptive Contrast & Scrim:** Cover text switches automatically between warm light ink (`#FAF8F4` / `#E8C99B`) and dark ink (`#1E1E1E` / accent) depending on the underlying artwork luminance (`text_theme: auto | light | dark`, `scrim: auto | dark | light | none`).
+- **Original Covers As-Is:** Mode A keeps the original EPUB cover untouched natively, and Mode B embeds the extracted original cover (`cover.image: assets/original_cover.<ext>`) directly with zero text overlay and zero AI regeneration overhead.
+- **Coverless Fallback:** When a book has no cover image (`cover.image: ""`), Mode B renders a clean framed minimal typographic cover with the subtle **`ပြန်ဆို`** imprint (toggle off via `cover.show_imprint: false`).
 - **Colophon Page:** Place `logo-chop.svg` (or `logo-chop-mono.svg` for monochrome interiors) at `36–64 pt` above the publication note.
-- **Never AI-draw Burmese letters:** Always generate textless cover artwork via Nano Banana and composite crisp HarfBuzz-shaped Burmese titles afterward.
 
 ---
 

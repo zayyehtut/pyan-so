@@ -7,7 +7,7 @@ Config-driven (`release_config.yaml`), zero hardcoded book metadata:
   `<hr>` hairlines, zero CSS `inset`.
 - 2-pass WeasyPrint anchor extraction (`page.anchors`) for exact Myanmar-digit
   2-column HTML `<table>` TOC.
-- Textless cover art + HarfBuzz Burmese overlay (or refined typographic cover).
+- Original cover image embedded as-is (or minimal typographic Pyan So fallback cover).
 - Strict reader sanitizer removing editorial metadata (`အခန်းအနှစ်ချုပ်`, `⏱`, etc.).
 """
 
@@ -21,7 +21,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from core.env import find_myanmar_fonts, find_pil_python, find_weasyprint_python
+from core.env import find_myanmar_fonts, find_weasyprint_python
 from core.epub_builder import PartDoc, SectionItem, build_clean_epub, to_my_num
 from core.epub_splicer import GENRE_ACCENTS
 from core.yaml_io import loads_yaml
@@ -365,72 +365,8 @@ def _run_weasyprint_render(html_path: Path, write_pdf: Path | None = None) -> tu
     )
 
 
-def _analyze_cover_surface(bg_path: Path, overlay_mode: str = "auto_pil") -> dict[str, Any]:
-    """Analyze background cover luminance/clutter via PIL to place & contrast text cleanly."""
-    mode = (overlay_mode or "auto_pil").strip().lower()
-    explicit_cy = {"top": "28%", "centered": "48%", "lower_third": "74%"}
-    fallback = {
-        "cx": "50%",
-        "cy": explicit_cy.get(mode, "48%"),
-        "zone": mode if mode in explicit_cy else "centered",
-        "mean_luminance": 220.0,
-        "luminance_std": 12.0,
-        "recommended_theme": "dark",
-        "recommended_scrim": "none",
-    }
-    pil_py = find_pil_python()
-    if not pil_py:
-        return fallback
-    script = (
-        "import json, math, sys\n"
-        "from PIL import Image\n"
-        "im = Image.open(sys.argv[1]).convert('L')\n"
-        "mode = sys.argv[2]\n"
-        "w, h = im.size\n"
-        "def stats(y0f, y1f):\n"
-        "    x0, x1 = int(w*0.16), max(int(w*0.16)+1, int(w*0.84))\n"
-        "    y0, y1 = int(h*y0f), max(int(h*y0f)+1, int(h*y1f))\n"
-        "    sx, sy = max(1, (x1-x0)//36), max(1, (y1-y0)//28)\n"
-        "    vals = [im.getpixel((x, y)) for y in range(y0, y1, sy) for x in range(x0, x1, sx)]\n"
-        "    n = max(1, len(vals))\n"
-        "    mean = sum(vals)/n\n"
-        "    std = math.sqrt(sum((v-mean)**2 for v in vals)/n)\n"
-        "    return mean, std\n"
-        "bands = {'top': (0.12, 0.42, '28%'), 'centered': (0.30, 0.68, '48%'), 'lower_third': (0.56, 0.88, '74%')}\n"
-        "bstats = {k: stats(v[0], v[1]) for k, v in bands.items()}\n"
-        "cx, cy, zone = '50%', '48%', 'centered'\n"
-        "if mode in bands:\n"
-        "    zone = mode; cy = bands[mode][2]\n"
-        "else:\n"
-        "    xs, ys = [], []\n"
-        "    for y in range(int(h*0.22), int(h*0.78), max(1, h//60)):\n"
-        "        for x in range(int(w*0.18), int(w*0.82), max(1, w//60)):\n"
-        "            if im.getpixel((x, y)) > 232:\n"
-        "                xs.append(x); ys.append(y)\n"
-        "    if len(xs) > 15 and bstats['centered'][1] < 45:\n"
-        "        cx = f'{100*sum(xs)/len(xs)/w:.2f}%'\n"
-        "        cy = f'{100*sum(ys)/len(ys)/h:.2f}%'\n"
-        "        zone = 'centered'\n"
-        "    else:\n"
-        "        zone = min(bstats, key=lambda k: bstats[k][1])\n"
-        "        cy = bands[zone][2]\n"
-        "mean, std = bstats[zone]\n"
-        "theme = 'light' if mean < 135 else 'dark'\n"
-        "scrim = 'dark' if (theme == 'light' and std > 26) else ('light' if (theme == 'dark' and std > 32) else 'none')\n"
-        "print(json.dumps({'cx': cx, 'cy': cy, 'zone': zone, 'mean_luminance': round(mean, 1), 'luminance_std': round(std, 1), 'recommended_theme': theme, 'recommended_scrim': scrim}))\n"
-    )
-    try:
-        out = subprocess.check_output([pil_py, "-c", script, str(bg_path), mode], text=True, timeout=12)
-        return json.loads(out.strip().splitlines()[-1])
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
-        return fallback
-
-
-def _cover_html(
-    config: dict[str, Any],
-    bg_uri: str | None,
-    surface_info: dict[str, Any],
-) -> tuple[str, str, str, bool]:
+def _cover_html(config: dict[str, Any]) -> str:
+    """Render minimal typographic Pyan So framed cover for coverless books."""
     book_meta = config.get("book", {})
     theme = config.get("theme", {})
     cover_cfg = config.get("cover", {}) or {}
@@ -447,83 +383,12 @@ def _cover_html(
     w_str, h_str = (page_size.split() + ["8.5in"])[:2]
 
     show_imprint = bool(cover_cfg.get("show_imprint", True))
-    raw_text_theme = str(cover_cfg.get("text_theme", "auto")).strip().lower()
-    text_theme = raw_text_theme if raw_text_theme in ("light", "dark") else surface_info.get("recommended_theme", "dark")
-    raw_scrim = str(cover_cfg.get("scrim", "auto")).strip().lower()
-    scrim = raw_scrim if raw_scrim in ("dark", "light", "none") else surface_info.get("recommended_scrim", "none")
-
-    cx = str(surface_info.get("cx", "50%"))
-    cy = str(surface_info.get("cy", "48%"))
-
-    if bg_uri:
-        if text_theme == "light":
-            title_col = "#FAF8F4"
-            sub_col = "#E5E0D8"
-            author_col = "#FAF8F4"
-            author_en_col = "#D6D0C6"
-            kicker_col = "#E8C99B"
-            rule_col = "#E8C99B"
-            brand_col = "#E8C99B"
-            shadow_css = "text-shadow: 0 1pt 4pt rgba(0, 0, 0, 0.55);"
-        else:
-            title_col = "#1E1E1E"
-            sub_col = "#4A4640"
-            author_col = "#1E1E1E"
-            author_en_col = "#5A554E"
-            kicker_col = accent_hex
-            rule_col = accent_hex
-            brand_col = accent_hex
-            shadow_css = ""
-
-        if scrim == "dark":
-            scrim_css = "background: rgba(16, 16, 18, 0.52); border-radius: 6pt; padding: 16pt 18pt;"
-        elif scrim == "light":
-            scrim_css = "background: rgba(249, 246, 240, 0.72); border-radius: 6pt; padding: 16pt 18pt;"
-        else:
-            scrim_css = "padding: 4pt 6pt;"
-
-        imprint_html = '<div class="brand">ပြန်ဆို</div>' if show_imprint else ""
-        html_doc = f"""<!DOCTYPE html>
-<html lang="my"><head><meta charset="utf-8"/><style>
-@page {{ size: {w_str} {h_str}; margin: 0; }}
-* {{ box-sizing: border-box; }}
-body {{ margin: 0; padding: 0; width: {w_str}; height: {h_str}; position: relative; overflow: hidden; background: {paper_hex}; }}
-.bg {{ width: {w_str}; height: {h_str}; display: block; object-fit: cover; }}
-.overlay {{
-  position: absolute; left: {cx}; top: {cy};
-  transform: translate(-50%, -50%);
-  width: 72%; text-align: center;
-  {scrim_css}
-  {shadow_css}
-}}
-.kicker {{ font-family: "Noto Sans Myanmar", sans-serif; font-size: 7.4pt; font-weight: 700; color: {kicker_col}; margin-bottom: 10pt; }}
-.title {{ font-family: "Noto Serif Myanmar", serif; font-size: 20pt; font-weight: 700; color: {title_col}; line-height: 1.5; margin-bottom: 8pt; }}
-.rule {{ width: 18mm; height: 0; border: 0; border-top: 1.2pt solid {rule_col}; margin: 10pt auto; }}
-.subtitle {{ font-family: "Noto Sans Myanmar", sans-serif; font-size: 8.2pt; color: {sub_col}; line-height: 1.75; margin-bottom: 14pt; }}
-.author {{ font-family: "Noto Sans Myanmar", sans-serif; font-size: 9.8pt; font-weight: 700; color: {author_col}; }}
-.author-en {{ font-family: "Liberation Serif", Georgia, serif; font-size: 6.8pt; letter-spacing: 0.14em; color: {author_en_col}; margin-top: 3pt; }}
-.brand {{ font-family: "Noto Serif Myanmar", serif; font-size: 8.5pt; font-weight: 700; color: {brand_col}; margin-top: 16pt; }}
-</style></head><body>
-<img class="bg" src="{bg_uri}" alt="cover art"/>
-<div class="overlay">
-  <div class="kicker">{kicker_my}</div>
-  <div class="title">{title_my}</div>
-  <hr class="rule"/>
-  {f'<div class="subtitle">{subtitle_my}</div>' if subtitle_my else ''}
-  {f'<div class="author">{author_my}</div>' if author_my else ''}
-  {f'<div class="author-en">{author_en}</div>' if author_en else ''}
-  {imprint_html}
-</div>
-</body></html>"""
-        return html_doc, text_theme, scrim, show_imprint
-
-    # Clean minimal typographic Pyan So cover (no external image needed)
     imprint_block = (
         '<div class="imprint"><div class="imprint-my">ပြန်ဆို</div><div class="imprint-en">PYAN SO</div></div>'
         if show_imprint
         else ""
     )
-    html_doc = f"""<!DOCTYPE html>
+    return f"""<!DOCTYPE html>
 <html lang="my"><head><meta charset="utf-8"/><style>
 @page {{ size: {w_str} {h_str}; margin: 0; }}
 * {{ box-sizing: border-box; }}
@@ -559,84 +424,29 @@ body {{ margin: 0; padding: 0.42in; width: {w_str}; height: {h_str}; background:
   {imprint_block}
 </div></div>
 </body></html>"""
-    return html_doc, "dark", "none", show_imprint
-
-
-def _render_cover_internal(config: dict[str, Any], base_dir: Path, out_dir: Path) -> tuple[Path | None, dict[str, Any]]:
-    cover_cfg = config.get("cover", {}) or {}
-    bg_raw = str(cover_cfg.get("background_image", "")).strip()
-    overlay_mode = str(cover_cfg.get("overlay_mode", "auto_pil"))
-    bg_uri = None
-    surface: dict[str, Any] = {
-        "cx": "50%",
-        "cy": "48%",
-        "zone": "centered",
-        "mean_luminance": 245.0,
-        "luminance_std": 0.0,
-        "recommended_theme": "dark",
-        "recommended_scrim": "none",
-    }
-    if bg_raw:
-        bg_path = Path(bg_raw) if Path(bg_raw).is_absolute() else (base_dir / bg_raw)
-        if bg_path.is_file():
-            bg_uri = bg_path.resolve().as_uri()
-            surface = _analyze_cover_surface(bg_path, overlay_mode=overlay_mode)
-
-    cover_html_doc, resolved_theme, resolved_scrim, show_imprint = _cover_html(config, bg_uri, surface)
-    cover_html = out_dir / "_pyanso_cover.html"
-    cover_pdf = out_dir / "_pyanso_cover.pdf"
-    cover_html.write_text(cover_html_doc, encoding="utf-8")
-    _run_weasyprint_render(cover_html, write_pdf=cover_pdf)
-
-    meta = {
-        "surface": surface,
-        "text_theme": resolved_theme,
-        "scrim": resolved_scrim,
-        "show_imprint": show_imprint,
-        "background_used": bool(bg_uri),
-    }
-
-    pdftoppm = shutil.which("pdftoppm")
-    if not pdftoppm:
-        return None, meta
-    prefix = out_dir / "_pyanso_cover_img"
-    subprocess.check_call([pdftoppm, "-png", "-r", "220", "-f", "1", "-l", "1", "-singlefile", str(cover_pdf), str(prefix)])
-    cover_png = out_dir / "_pyanso_cover_img.png"
-    return (cover_png if cover_png.is_file() else None), meta
 
 
 def render_cover_image(config: dict[str, Any], base_dir: Path, out_dir: Path) -> Path | None:
-    """Render cover page PDF via HarfBuzz/WeasyPrint and rasterize to PNG via `pdftoppm`."""
-    cover_png, _ = _render_cover_internal(config, base_dir, out_dir)
-    return cover_png
+    """Return the original cover image as-is, or render a minimal typographic cover if none is set."""
+    cover_cfg = config.get("cover", {}) or {}
+    raw_img = str(cover_cfg.get("image") or cover_cfg.get("background_image") or "").strip()
+    if raw_img:
+        img_path = Path(raw_img) if Path(raw_img).is_absolute() else (base_dir / raw_img)
+        if img_path.is_file():
+            return img_path.resolve()
 
+    cover_html = out_dir / "_pyanso_cover.html"
+    cover_pdf = out_dir / "_pyanso_cover.pdf"
+    cover_html.write_text(_cover_html(config), encoding="utf-8")
+    _run_weasyprint_render(cover_html, write_pdf=cover_pdf)
 
-def render_cover_artifact(config_path: str | Path, out_path: str | Path | None = None) -> dict[str, Any]:
-    """Render persistent HarfBuzz Burmese cover PNG for visual QA and Mode A/B reuse."""
-    cfg_path = Path(config_path).resolve()
-    base_dir = cfg_path.parent
-    config = loads_yaml(cfg_path.read_text(encoding="utf-8")) or {}
-    dest = Path(out_path).resolve() if out_path else (base_dir / "assets" / "cover_final.png")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_dir = dest.parent
-    cover_png, meta = _render_cover_internal(config, base_dir, tmp_dir)
-    if cover_png and cover_png.is_file():
-        shutil.copyfile(cover_png, dest)
-    for tmp in (
-        tmp_dir / "_pyanso_cover.html",
-        tmp_dir / "_pyanso_cover.pdf",
-        tmp_dir / "_pyanso_cover_img.png",
-    ):
-        if tmp.exists():
-            tmp.unlink()
-    if not dest.is_file():
-        raise RuntimeError("Cover PNG could not be rendered. Ensure WeasyPrint and `pdftoppm` are installed.")
-    return {
-        "config": str(cfg_path),
-        "cover_png": str(dest),
-        "bytes": dest.stat().st_size,
-        **meta,
-    }
+    pdftoppm = shutil.which("pdftoppm")
+    if not pdftoppm:
+        return None
+    prefix = out_dir / "_pyanso_cover_img"
+    subprocess.check_call([pdftoppm, "-png", "-r", "220", "-f", "1", "-l", "1", "-singlefile", str(cover_pdf), str(prefix)])
+    cover_png = out_dir / "_pyanso_cover_img.png"
+    return cover_png if cover_png.is_file() else None
 
 
 def _compose_book_html(
@@ -956,13 +766,18 @@ def bind_release(
     cover_png = render_cover_image(config, base_dir, release_dir) if (build_pdf or build_epub) else None
     persistent_cover: Path | None = None
     if cover_png and cover_png.is_file():
-        persistent_cover = release_dir / f"{stem}_cover.png"
-        shutil.copyfile(cover_png, persistent_cover)
+        cov_ext = cover_png.suffix.lower() or ".png"
+        if cov_ext not in (".png", ".jpg", ".jpeg", ".webp"):
+            cov_ext = ".png"
+        persistent_cover = release_dir / f"{stem}_cover{cov_ext}"
+        if cover_png.resolve() != persistent_cover.resolve():
+            shutil.copyfile(cover_png, persistent_cover)
 
     result: dict[str, Any] = {
         "config": str(cfg_path),
         "parts_count": len(parts),
         "fonts_found": list(find_myanmar_fonts().keys()),
+        "cover_image": str(persistent_cover) if persistent_cover else None,
         "cover_png": str(persistent_cover) if persistent_cover else None,
         "pdf": None,
         "epub": None,

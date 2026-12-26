@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>ပြန်ဆို (Pyan So) — Burmese Literary Book Translation Studio</title>
-  <meta name="description" content="Install ပြန်ဆို (Pyan So) v1.1.0 for Antigravity, Claude Code, Cursor, Codex, or CLI — voice-first English-to-Burmese literary translation, hybrid Nano Banana + HarfBuzz covers, and print-grade PDF/EPUB publishing.">
+  <meta name="description" content="Install ပြန်ဆို (Pyan So) v1.1.0 for Antigravity, Claude Code, Cursor, Codex, or CLI — voice-first English-to-Burmese literary translation, lossless EPUB splicing, and print-grade PDF/EPUB publishing.">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -761,7 +761,7 @@
           </div>
           <h1 data-i18n="hero_title">Retelling the world's books in a Burmese voice.</h1>
           <p class="hero-sub" data-i18n="hero_sub">
-            Voice-first English-to-Burmese translation, two-pass editorial polish, hybrid Nano Banana + HarfBuzz cover recreation, lossless EPUB splicing, and print-grade PDF/EPUB 3 binding — packaged for your AI coding agent.
+            Voice-first English-to-Burmese translation, two-pass editorial polish, lossless EPUB splicing, and print-grade PDF/EPUB 3 binding with original covers as-is — packaged for your AI coding agent.
           </p>
 
           <div class="launch-row" aria-label="One-click agent launchers">
@@ -817,8 +817,8 @@
         <div class="panel-grid">
           <div role="tabpanel" aria-labelledby="tab-antigravity" tabindex="0">
             <div class="panel-inner">
-              <h3 class="panel-title" data-i18n="tab_ag_title">Native Antigravity Plugin (Full Studio + Nano Banana Covers)</h3>
-              <p class="panel-copy" data-i18n="tab_ag_desc">Recommended. Includes 15 stdio MCP tools, lifecycle hooks, 4 progressive skills, and hybrid AI cover recreation via generate_image.</p>
+              <h3 class="panel-title" data-i18n="tab_ag_title">Native Antigravity Plugin (Recommended)</h3>
+              <p class="panel-copy" data-i18n="tab_ag_desc">Includes 14 stdio MCP tools, lifecycle hooks (SHA-256 human locks + post-write QA), and 4 progressive Burmese publishing skills.</p>
               <div class="code-wrap">
                 <button type="button" class="code-copy" command="--copy" commandfor="cmd-ag">Copy</button>
                 <pre id="cmd-ag">git clone --depth 1 https://github.com/zayyehtut/pyan-so.git /tmp/pyan-so
@@ -843,7 +843,7 @@ python3 /tmp/pyan-so/install.py --agent antigravity --scope project</pre>
           <div role="tabpanel" aria-labelledby="tab-cursor" hidden="until-found">
             <div class="panel-inner">
               <h3 class="panel-title" data-i18n="tab_cu_title">Cursor (Skills + Non-Destructive MCP Merge)</h3>
-              <p class="panel-copy" data-i18n="tab_cu_desc">Copies the 4 skills into .cursor/skills/ and merges the 15-tool MCP entry into .cursor/mcp.json without touching your other servers.</p>
+              <p class="panel-copy" data-i18n="tab_cu_desc">Copies the 4 skills into .cursor/skills/ and merges the 14-tool MCP entry into .cursor/mcp.json without touching your other servers.</p>
               <div class="code-wrap">
                 <button type="button" class="code-copy" command="--copy" commandfor="cmd-cu">Copy</button>
                 <pre id="cmd-cu">git clone --depth 1 https://github.com/zayyehtut/pyan-so.git /tmp/pyan-so
@@ -867,7 +867,7 @@ python3 /tmp/pyan-so/install.py --agent cursor --scope project</pre>
           <div role="tabpanel" aria-labelledby="tab-cli" hidden="until-found">
             <div class="panel-inner">
               <h3 class="panel-title" data-i18n="tab_cli_title">Standalone Python CLI (uvx / pip)</h3>
-              <p class="panel-copy" data-i18n="tab_cli_desc">Run every inspection, QA, state, cover rendering, and EPUB/PDF binding command directly from your terminal with zero pip dependencies.</p>
+              <p class="panel-copy" data-i18n="tab_cli_desc">Run every inspection, QA, state, cover extraction, and EPUB/PDF binding command directly from your terminal with zero pip dependencies.</p>
               <div class="code-wrap">
                 <button type="button" class="code-copy" command="--copy" commandfor="cmd-cli">Copy</button>
                 <pre id="cmd-cli">uvx --from git+https://github.com/zayyehtut/pyan-so pyan-so doctor --json
@@ -910,25 +910,25 @@ pyan-so doctor --json</pre>
           </article>
           <article class="stage-card">
             <span class="stage-num">04</span>
-            <h3 data-i18n="s4_title">Publish &amp; Cover</h3>
-            <p data-i18n="s4_desc">Splice back into original XHTML EPUB (Mode A) or bind print-grade PDF/EPUB 3 with Myanmar digits, tables, figures, and hybrid covers (Mode B).</p>
+            <h3 data-i18n="s4_title">Publish</h3>
+            <p data-i18n="s4_desc">Splice back into original XHTML EPUB (Mode A) or bind print-grade PDF/EPUB 3 with Myanmar digits, tables, figures, and original covers as-is (Mode B).</p>
             <span class="stage-tag">pyan-so-publish</span>
           </article>
         </div>
       </div>
     </section>
 
-    <section class="section" id="covers">
+    <section class="section" id="improvements">
       <div class="wrap">
         <div class="feature-split">
           <div>
             <div class="section-kicker" data-i18n="cov_kicker">New in v1.1.0</div>
-            <h2 data-i18n="cov_title">Hybrid Book Cover Recreation</h2>
-            <p class="section-desc" data-i18n="cov_desc">Image models frequently garble Burmese script. Pyan So separates illustration from typography for crisp, print-ready covers every time.</p>
+            <h2 data-i18n="cov_title">Rich Mode B Typography &amp; Zero-Friction Workflow</h2>
+            <p class="section-desc" data-i18n="cov_desc">Keep the original cover untouched with zero AI token waste, while v1.1.0 upgrades every page, workflow checkpoint, and agent setup.</p>
             <ul class="feature-list">
-              <li><strong data-i18n="cov_b1_h">Per-book 3-choice gate:</strong> <span data-i18n="cov_b1_t">Faithful Recreation, Reimagined Pyan So literary art, or Minimal Typographic cover (no AI).</span></li>
-              <li><strong data-i18n="cov_b2_h">Textless art + HarfBuzz Burmese overlay:</strong> <span data-i18n="cov_b2_t">Antigravity Nano Banana generates clean artwork; WeasyPrint/HarfBuzz sets razor-sharp Unicode NFC titles.</span></li>
-              <li><strong data-i18n="cov_b3_h">Adaptive ink, scrim &amp; imprint:</strong> <span data-i18n="cov_b3_t">Luminance analysis chooses light/dark ink and scrim automatically; toggle the subtle ပြန်ဆို imprint with </span><code>cover.show_imprint: false</code>.</li>
+              <li><strong data-i18n="cov_b1_h">Rich Markdown formatting:</strong> <span data-i18n="cov_b1_t">Blockquotes (&gt;), ordered lists, scene breaks (--- / * * *), GFM pipe tables, and automatic EPUB inline figure extraction in Mode B.</span></li>
+              <li><strong data-i18n="cov_b2_h">Atomic state &amp; human locks:</strong> <span data-i18n="cov_b2_t">New update-unit, lock-unit, and lock-voice-bible CLI/MCP tools keep progress safe and SHA-256 hashes verified.</span></li>
+              <li><strong data-i18n="cov_b3_h">Original covers as-is:</strong> <span data-i18n="cov_b3_t">Mode A preserves the source cover natively; Mode B extracts and embeds it cleanly with a minimal typographic fallback controlled by </span><code>cover.show_imprint</code>.</li>
             </ul>
           </div>
           <div class="cover-preview">
@@ -958,7 +958,7 @@ pyan-so doctor --json</pre>
           </div>
           <div class="trust-item">
             <strong data-i18n="t3_title">Unicode NFC Burmese Strictly</strong>
-            <span data-i18n="t3_desc">Never Zawgyi, left-aligned Burmese prose, SHA-256 human-lock hooks, and 27 passing automated tests.</span>
+            <span data-i18n="t3_desc">Never Zawgyi, left-aligned Burmese prose, SHA-256 human-lock hooks, and passing automated tests.</span>
           </div>
         </div>
       </div>
@@ -1132,7 +1132,7 @@ pyan-so doctor --json</pre>
         en: {
           eyebrow: "Open-Source Literary Translation Studio · v1.1.0",
           hero_title: "Retelling the world's books in a Burmese voice.",
-          hero_sub: "Voice-first English-to-Burmese translation, two-pass editorial polish, hybrid Nano Banana + HarfBuzz cover recreation, lossless EPUB splicing, and print-grade PDF/EPUB 3 binding — packaged for your AI coding agent.",
+          hero_sub: "Voice-first English-to-Burmese translation, two-pass editorial polish, lossless EPUB splicing, and print-grade PDF/EPUB 3 binding with original covers as-is — packaged for your AI coding agent.",
           btn_antigravity: "Open in Antigravity",
           btn_cursor: "Open in Cursor",
           btn_claude: "Open in Claude CLI",
@@ -1143,16 +1143,16 @@ pyan-so doctor --json</pre>
           install_kicker: "Installation",
           install_title: "Choose your agent or CLI",
           install_desc: "Every option runs locally with zero telemetry. Core engine, Mode A EPUB splicing, and clean EPUB 3 need Python 3.10+ stdlib only.",
-          tab_ag_title: "Native Antigravity Plugin (Full Studio + Nano Banana Covers)",
-          tab_ag_desc: "Recommended. Includes 15 stdio MCP tools, lifecycle hooks, 4 progressive skills, and hybrid AI cover recreation via generate_image.",
+          tab_ag_title: "Native Antigravity Plugin (Recommended)",
+          tab_ag_desc: "Includes 14 stdio MCP tools, lifecycle hooks (SHA-256 human locks + post-write QA), and 4 progressive Burmese publishing skills.",
           tab_cl_title: "Claude Code Marketplace",
           tab_cl_desc: "Install directly inside Claude Code using the bundled .claude-plugin/marketplace.json manifest, or use install.py for manual control.",
           tab_cu_title: "Cursor (Skills + Non-Destructive MCP Merge)",
-          tab_cu_desc: "Copies the 4 skills into .cursor/skills/ and merges the 15-tool MCP entry into .cursor/mcp.json without touching your other servers.",
+          tab_cu_desc: "Copies the 4 skills into .cursor/skills/ and merges the 14-tool MCP entry into .cursor/mcp.json without touching your other servers.",
           tab_sk_title: "npx skills (40+ Compatible Agents)",
           tab_sk_desc: "Adds the 4 Burmese translation skills to any agent supporting SKILL.md. Pair with cli.py or uvx below when running the Python engine.",
           tab_cli_title: "Standalone Python CLI (uvx / pip)",
-          tab_cli_desc: "Run every inspection, QA, state, cover rendering, and EPUB/PDF binding command directly from your terminal with zero pip dependencies.",
+          tab_cli_desc: "Run every inspection, QA, state, cover extraction, and EPUB/PDF binding command directly from your terminal with zero pip dependencies.",
           wf_kicker: "Studio Pipeline",
           wf_title: "Four stages from source EPUB to finished Burmese book",
           wf_desc: "Each skill loads progressively and protects manual edits with SHA-256 checkpoints and atomic state updates.",
@@ -1162,29 +1162,29 @@ pyan-so doctor --json</pre>
           s2_desc: "Two-pass craft with resumable book_state.json checkpoints, typed glossary.yaml, and wave-based parallel subagents for full-length books.",
           s3_title: "Review",
           s3_desc: "Independent adversarial critic checks polarity flips, omissions, voice bleed, and callback drift using source-verified micro-edits only.",
-          s4_title: "Publish & Cover",
-          s4_desc: "Splice back into original XHTML EPUB (Mode A) or bind print-grade PDF/EPUB 3 with Myanmar digits, tables, figures, and hybrid covers (Mode B).",
+          s4_title: "Publish",
+          s4_desc: "Splice back into original XHTML EPUB (Mode A) or bind print-grade PDF/EPUB 3 with Myanmar digits, tables, figures, and original covers as-is (Mode B).",
           cov_kicker: "New in v1.1.0",
-          cov_title: "Hybrid Book Cover Recreation",
-          cov_desc: "Image models frequently garble Burmese script. Pyan So separates illustration from typography for crisp, print-ready covers every time.",
-          cov_b1_h: "Per-book 3-choice gate:",
-          cov_b1_t: "Faithful Recreation, Reimagined Pyan So literary art, or Minimal Typographic cover (no AI).",
-          cov_b2_h: "Textless art + HarfBuzz Burmese overlay:",
-          cov_b2_t: "Antigravity Nano Banana generates clean artwork; WeasyPrint/HarfBuzz sets razor-sharp Unicode NFC titles.",
-          cov_b3_h: "Adaptive ink, scrim & imprint:",
-          cov_b3_t: "Luminance analysis chooses light/dark ink and scrim automatically; toggle the subtle ပြန်ဆို imprint with ",
+          cov_title: "Rich Mode B Typography & Zero-Friction Workflow",
+          cov_desc: "Keep the original cover untouched with zero AI token waste, while v1.1.0 upgrades every page, workflow checkpoint, and agent setup.",
+          cov_b1_h: "Rich Markdown formatting:",
+          cov_b1_t: "Blockquotes (>), ordered lists, scene breaks (--- / * * *), GFM pipe tables, and automatic EPUB inline figure extraction in Mode B.",
+          cov_b2_h: "Atomic state & human locks:",
+          cov_b2_t: "New update-unit, lock-unit, and lock-voice-bible CLI/MCP tools keep progress safe and SHA-256 hashes verified.",
+          cov_b3_h: "Original covers as-is:",
+          cov_b3_t: "Mode A preserves the source cover natively; Mode B extracts and embeds it cleanly with a minimal typographic fallback controlled by ",
           cov_caption: "Literary Press Serif masthead paired with Lacquer Vermilion (#8E2420) & Warm Cream (#F9F6F0).",
           t1_title: "100% Python Stdlib Core",
           t1_desc: "Zero pip dependencies across core/, cli.py, install.py, hooks/, and mcp/server.py.",
           t2_title: "Zero Telemetry · Local Only",
           t2_desc: "No analytics, no remote callbacks, and separate permission required before installing Mode B system tools.",
           t3_title: "Unicode NFC Burmese Strictly",
-          t3_desc: "Never Zawgyi, left-aligned Burmese prose, SHA-256 human-lock hooks, and 27 passing automated tests.",
+          t3_desc: "Never Zawgyi, left-aligned Burmese prose, SHA-256 human-lock hooks, and passing automated tests.",
         },
         my: {
           eyebrow: "အဖွင့်အရင်းအမြစ် မြန်မာစာအုပ် ပြန်ဆိုရေး စတူဒီယို · v1.1.0",
           hero_title: "ကမ္ဘာ့စာအုပ်တွေကို မြန်မာ့အသံနဲ့ ပြန်ဆိုမယ်။",
-          hero_sub: "အသံနှင့် စတိုင်ကို အခြေခံသည့် အင်္ဂလိပ်-မြန်မာ ဘာသာပြန်မှု၊ နှစ်ဆင့်တည်းဖြတ်မှု၊ Nano Banana + HarfBuzz စာအုပ်မျက်နှာဖုံး ပြန်လည်ဖန်တီးမှုနှင့် ပုံနှိပ်အရည်အသွေး PDF/EPUB 3 ထုတ်လုပ်ရေး — သင့် AI agent အတွက် အဆင်သင့်။",
+          hero_sub: "အသံနှင့် စတိုင်ကို အခြေခံသည့် အင်္ဂလိပ်-မြန်မာ ဘာသာပြန်မှု၊ နှစ်ဆင့်တည်းဖြတ်မှု၊ မူရင်း EPUB ဖော်မတ်အတိုင်း ပြန်သွင်းမှုနှင့် ပုံနှိပ်အရည်အသွေး PDF/EPUB 3 ထုတ်လုပ်ရေး — သင့် AI agent အတွက် အဆင်သင့်။",
           btn_antigravity: "Antigravity တွင် ဖွင့်ရန်",
           btn_cursor: "Cursor တွင် ဖွင့်ရန်",
           btn_claude: "Claude CLI တွင် ဖွင့်ရန်",
@@ -1195,8 +1195,8 @@ pyan-so doctor --json</pre>
           install_kicker: "ထည့်သွင်းခြင်း",
           install_title: "သင့် AI agent သို့မဟုတ် CLI ကို ရွေးပါ",
           install_desc: "အားလုံးကို စက်တွင်း၌သာ လုပ်ဆောင်ပြီး telemetry လုံးဝမပါဝင်ပါ။ Core engine၊ Mode A EPUB splice နှင့် Clean EPUB 3 အတွက် Python 3.10+ stdlib သာ လိုအပ်ပါသည်။",
-          tab_ag_title: "Antigravity Native Plugin (စတူဒီယိုအပြည့် + Nano Banana မျက်နှာဖုံး)",
-          tab_ag_desc: "အကောင်းဆုံးရွေးချယ်မှု။ MCP tool ၁၅ ခု၊ lifecycle hooks၊ skill ၄ ခုနှင့် generate_image ဖြင့် စာအုပ်မျက်နှာဖုံး ဖန်တီးနိုင်မှုတို့ ပါဝင်ပါသည်။",
+          tab_ag_title: "Antigravity Native Plugin (အကြံပြုထားသည်)",
+          tab_ag_desc: "MCP tool ၁၄ ခု၊ SHA-256 lifecycle hooks များနှင့် မြန်မာစာပေ ပြန်ဆိုရေး skill ၄ ခုတို့ ပါဝင်ပါသည်။",
           tab_cl_title: "Claude Code Marketplace",
           tab_cl_desc: "Claude Code အတွင်းမှ .claude-plugin/marketplace.json ဖြင့် တိုက်ရိုက် ထည့်သွင်းနိုင်သလို install.py ဖြင့်လည်း စိတ်ကြိုက် ထည့်သွင်းနိုင်ပါသည်။",
           tab_cu_title: "Cursor (Skills + MCP မပျက်မစီး ပေါင်းထည့်မှု)",
@@ -1214,24 +1214,24 @@ pyan-so doctor --json</pre>
           s2_desc: "book_state.json checkpoint၊ glossary.yaml နှင့် စာအုပ်အပြည့်အစုံအတွက် parallel subagent များဖြင့် နှစ်ဆင့်တည်းဖြတ် ပြန်ဆိုပါ။",
           s3_title: "စစ်ဆေးတည်းဖြတ်ခြင်း (Review)",
           s3_desc: "အဓိပ္ပာယ်ပြောင်းပြန်ဖြစ်မှု၊ ကျန်ခဲ့မှု၊ လေသံရောထွေးမှုနှင့် အသုံးအနှုန်းမညီညွတ်မှုများကို သီးခြား critic ဖြင့် စစ်ဆေးပါ။",
-          s4_title: "ထုတ်ဝေခြင်းနှင့် မျက်နှာဖုံး",
-          s4_desc: "မူရင်း EPUB XHTML ထဲသို့ ပြန်သွင်းခြင်း (Mode A) သို့မဟုတ် မြန်မာဂဏန်း၊ ဇယား၊ ပုံများနှင့် မျက်နှာဖုံးပါ ပုံနှိပ် PDF/EPUB 3 (Mode B) ထုတ်လုပ်ပါ။",
+          s4_title: "ထုတ်ဝေခြင်း (Publish)",
+          s4_desc: "မူရင်း EPUB XHTML ထဲသို့ ပြန်သွင်းခြင်း (Mode A) သို့မဟုတ် မြန်မာဂဏန်း၊ ဇယား၊ ပုံများနှင့် မူရင်းမျက်နှာဖုံးပါ ပုံနှိပ် PDF/EPUB 3 (Mode B) ထုတ်လုပ်ပါ။",
           cov_kicker: "v1.1.0 တွင် အသစ်ပါဝင်မှု",
-          cov_title: "စာအုပ်မျက်နှာဖုံး ပြန်လည်ဖန်တီးမှု (Hybrid)",
-          cov_desc: "ပုံဆွဲ AI မော်ဒယ်များသည် မြန်မာစာလုံးများကို မမှန်မကန် ရေးဆွဲတတ်ပါသည်။ ထို့ကြောင့် ပုံနှင့် စာလုံးကို ခွဲထုတ်ပြီး သန့်ရှင်းပြတ်သားသော မျက်နှာဖုံးများ ထုတ်လုပ်ပါသည်။",
-          cov_b1_h: "စာအုပ်တစ်အုပ်ချင်း ရွေးချယ်မှု ၃ မျိုး:",
-          cov_b1_t: "မူရင်းအတိုင်း ပြန်ဖန်တီးမှု၊ Pyan So စာပေအနုပညာ ဒီဇိုင်းသစ်၊ သို့မဟုတ် AI မပါ စာလုံးသီးသန့် မျက်နှာဖုံး။",
-          cov_b2_h: "စာသားမပါပုံ + HarfBuzz မြန်မာစာလုံး:",
-          cov_b2_t: "Antigravity Nano Banana က ပုံသန့်ဖန်တီးပြီး WeasyPrint/HarfBuzz က Unicode NFC စာလုံးများကို ပြတ်သားစွာ တင်ပေးပါသည်။",
-          cov_b3_h: "အလင်းအမှောင်ညှိ စာလုံးနှင့် တံဆိပ်:",
-          cov_b3_t: "နောက်ခံပုံအလင်းပေါ်မူတည်၍ စာလုံးအရောင်နှင့် scrim ကို အလိုအလျောက်ရွေးချယ်ပြီး ပြန်ဆို တံဆိပ်ကို ဤ config ဖြင့် ပိတ်နိုင်သည် — ",
+          cov_title: "Mode B စာစီအဆင့်မြှင့်တင်မှုနှင့် လွယ်ကူသော လုပ်ငန်းစဉ်",
+          cov_desc: "မူရင်းမျက်နှာဖုံးကို AI token မကုန်စေဘဲ အတိုင်းထည့်သွင်းနိုင်ပြီး v1.1.0 တွင် စာမျက်နှာအပြင်အဆင်၊ checkpoint နှင့် installer အားလုံးကို အဆင့်မြှင့်ထားပါသည်။",
+          cov_b1_h: "Markdown စာစီစနစ် အပြည့်အစုံ:",
+          cov_b1_t: "Blockquote (>)၊ အစဉ်လိုက်စာရင်း၊ အခန်းပိုင်းမျဉ်း (--- / * * *)၊ ဇယားများနှင့် EPUB ပုံများ အလိုအလျောက် ထုတ်ယူမှု။",
+          cov_b2_h: "Atomic state နှင့် SHA-256 ကာကွယ်မှု:",
+          cov_b2_t: "update-unit၊ lock-unit နှင့် lock-voice-bible tool အသစ်များဖြင့် လူကိုယ်တိုင် ပြင်ဆင်မှုများကို လုံခြုံစွာ ထိန်းသိမ်းပေးသည်။",
+          cov_b3_h: "မူရင်းမျက်နှာဖုံး အတိုင်းသုံး:",
+          cov_b3_t: "Mode A တွင် မူရင်းမျက်နှာဖုံးကို မထိခိုက်စေဘဲ ထိန်းသိမ်းပြီး Mode B တွင် အတိုင်းထည့်သွင်းပါသည်။ မျက်နှာဖုံးမပါပါက စာလုံးသီးသန့် တံဆိပ်ကို ဤ config ဖြင့် ထိန်းချုပ်နိုင်သည် — ",
           cov_caption: "Literary Press Serif တံဆိပ်နှင့် ချိတ်ဆိုးနီ (#8E2420) / နို့နှစ်ရောင် (#F9F6F0) အတွဲအစပ်။",
           t1_title: "Python Stdlib စစ်စစ်",
           t1_desc: "core/၊ cli.py၊ install.py၊ hooks/ နှင့် mcp/server.py အားလုံးတွင် ပြင်ပ pip dependency လုံးဝမပါဝင်ပါ။",
           t2_title: "Telemetry လုံးဝမပါ · စက်တွင်းသာ",
           t2_desc: "ခွင့်ပြုချက်မရှိဘဲ မည်သည့်ဒေတာမျှ မပို့ဘဲ Mode B system package များအတွက် သီးခြားခွင့်ပြုချက် တောင်းပါသည်။",
           t3_title: "Unicode NFC မြန်မာစာသီးသန့်",
-          t3_desc: "Zawgyi လုံးဝမသုံး၊ ဘယ်ဘက်ညှိ စာသား၊ SHA-256 ကာကွယ်မှုနှင့် အလိုအလျောက် စမ်းသပ်ချက် ၂၇ ခု အောင်မြင်ပြီး။",
+          t3_desc: "Zawgyi လုံးဝမသုံး၊ ဘယ်ဘက်ညှိ စာသား၊ SHA-256 ကာကွယ်မှုနှင့် အလိုအလျောက် စမ်းသပ်ချက် စမ်းသပ်ချက်များ အောင်မြင်ပြီး။",
         },
       };
 
